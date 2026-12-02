@@ -44,8 +44,20 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: server/package-lock.json
+          cache-dependency-path: |
+            package-lock.json
+            server/package-lock.json
       - run: npm ci
+      # Staging serves the branch's game too (wrangler.toml [env.staging.assets] → ../dist).
+      - name: Build the game for staging
+        if: github.ref != 'refs/heads/main'
+        working-directory: .
+        run: |
+          git fetch --unshallow --quiet || true
+          npm ci
+          npm run build
+        env:
+          VITE_SERVER_URL: wss://head-bash-staging.headbash.workers.dev
       - name: Check secrets
         run: |
           test -n "$CLOUDFLARE_API_TOKEN" || { echo "::error::Secret CLOUDFLARE_API_TOKEN is missing"; exit 1; }

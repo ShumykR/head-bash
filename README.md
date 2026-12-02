@@ -32,7 +32,7 @@ npm run e2e        # Playwright-смоук (потрібна збірка): ск
 - **Клієнт** — `src/net/`: протокол, з'єднання з перепідключенням на те саме місце, `Lockstep`, сесія; лобі — `src/ui/lobby.ts`; Telegram — `src/platform/telegram.ts`.
 - **Сервер** — `server/` (Cloudflare Workers + Durable Objects): кімната на код (`room-core.ts` — логіка без Cloudflare), API для Telegram-бота й журнал подій (`hub-core.ts`), перевірка гравців Telegram (`tgauth.ts`). Локально: `cd server && npm install && npm run dev`, гра — `npm run dev` з `?server=ws://localhost:8787`.
 - **Перевірки** — `npm test` (кімната, хаб, lockstep по віртуальній мережі із затримкою й обривами), `npm run detcheck` (однаковість симуляції в Node, Chromium, WebKit, Firefox), `npm run online-e2e` / `online-ui` / `telegram-e2e` (справжні браузери через локальний сервер; `ONLINE_SERVER=wss://…` — проти розгорнутого).
-- **Деплой** — CI: з гілок `head-bash-staging.headbash.workers.dev`, з `main` — `head-bash.headbash.workers.dev`; гра на Pages збирається з адресою сервера. Секрети GitHub: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `BOT_API_KEY`, `BOT_API_KEY_STAGING`. План і рішення — `docs/online-plan.md`.
+- **Деплой** — CI: з гілок `head-bash-staging.headbash.workers.dev`, з `main` — `head-bash.headbash.workers.dev`; гра на Pages збирається з адресою сервера. **Staging-гра:** staging-сервер сам роздає гру з тієї ж гілки — `https://head-bash-staging.headbash.workers.dev/` (перевірка змін на телефоні до злиття в `main`). Секрети GitHub: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `BOT_API_KEY`, `BOT_API_KEY_STAGING`. План і рішення — `docs/online-plan.md`.
 
 ## Що всередині
 
