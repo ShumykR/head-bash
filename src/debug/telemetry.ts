@@ -56,6 +56,8 @@ export interface TelemetryDeps {
   post?: (url: string, body: string) => Promise<number>;
   storage?: Pick<Storage, 'getItem' | 'setItem'> | null;
   now?: () => number;
+  /** Each send attempt: the HTTP status (0 = no network), for the staging log. */
+  onSend?: (status: number, queued: number) => void;
 }
 
 /** The report endpoint of a room server (ws[s]://host → http[s]://host/api/telemetry). */
@@ -210,6 +212,7 @@ export class Telemetry {
         } catch {
           status = 0;
         }
+        this.deps.onSend?.(status, q.length);
         // Taken (2xx) or refused as bad (4xx except rate limiting): done with it. Otherwise later.
         if (!(status >= 200 && status < 300) && !(status >= 400 && status < 500 && status !== 429)) return;
         const rest = this.queue();

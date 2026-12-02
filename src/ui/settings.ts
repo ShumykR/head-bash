@@ -1,4 +1,5 @@
 import type { BotLevel } from '../ai/bot';
+import { STAGING } from '../debug/staging';
 
 export interface Settings {
   target: number;
@@ -26,7 +27,11 @@ export interface Settings {
 }
 
 const KEY = 'hba-settings-v1';
-export const DEFAULTS: Settings = { target: 5, roundTime: 30, bot: 'normal', p1: 'sparrow', p2: 'bulldog', map: 'random', randomCars: true, debugButtons: false, name: '', telemetry: true };
+export const DEFAULTS: Settings = {
+  target: 5, roundTime: 30, bot: 'normal', p1: 'sparrow', p2: 'bulldog', map: 'random', randomCars: true, debugButtons: false, name: '', telemetry: true,
+  // The staging build: every diagnostic on (src/debug/staging.ts).
+  ...(STAGING ? { debugButtons: true, netStats: true } : {}),
+};
 
 export function loadSettings(): Settings {
   try {

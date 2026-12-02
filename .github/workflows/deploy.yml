@@ -61,6 +61,8 @@ jobs:
           npm run build
         env:
           VITE_SERVER_URL: wss://head-bash-staging.headbash.workers.dev
+          # Full debug setup: debug buttons, stats panel, physics wireframe, event log (src/debug/staging.ts).
+          VITE_STAGING: '1'
       - name: Check secrets
         run: |
           test -n "$CLOUDFLARE_API_TOKEN" || { echo "::error::Secret CLOUDFLARE_API_TOKEN is missing"; exit 1; }
