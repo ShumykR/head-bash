@@ -13,19 +13,20 @@
     "online-e2e": "node scripts/online-e2e.mjs",
     "online-ui": "node scripts/online-ui.mjs",
     "telegram-e2e": "node scripts/telegram-e2e.mjs",
-    "online-long": "node scripts/online-long.mjs"
+    "online-long": "node scripts/online-long.mjs",
+    "telemetry-e2e": "node scripts/telemetry-e2e.mjs"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/ShumykR/gameeee.git"
+    "url": "git+https://github.com/ShumykR/head-bash.git"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "bugs": {
-    "url": "https://github.com/ShumykR/gameeee/issues"
+    "url": "https://github.com/ShumykR/head-bash/issues"
   },
-  "homepage": "https://github.com/ShumykR/gameeee#readme",
+  "homepage": "https://github.com/ShumykR/head-bash#readme",
   "dependencies": {
     "@stdlib/math-base-special-atan2": "0.3.1",
     "@stdlib/math-base-special-cos": "0.3.1",

@@ -33,6 +33,15 @@ new_sqlite_classes = ["Room"]
 tag = "v2"
 new_sqlite_classes = ["Hub"]
 
+# Match telemetry: one instance, SQLite storage (server/src/telemetry.ts).
+[[durable_objects.bindings]]
+name = "TELEMETRY"
+class_name = "Telemetry"
+
+[[migrations]]
+tag = "v3"
+new_sqlite_classes = ["Telemetry"]
+
 [env.staging]
 name = "head-bash-staging"
 
@@ -54,3 +63,7 @@ class_name = "Room"
 [[env.staging.durable_objects.bindings]]
 name = "HUB"
 class_name = "Hub"
+
+[[env.staging.durable_objects.bindings]]
+name = "TELEMETRY"
+class_name = "Telemetry"

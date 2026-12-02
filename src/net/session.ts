@@ -11,6 +11,7 @@ import { NetClient } from './client';
 import type { ClientOptions, ClientStatus } from './client';
 import { Lockstep } from './lockstep';
 import type { EndReason, MatchConfig, RejectReason, ServerMsg, StartMsg } from './protocol';
+import { perf } from '../debug/perf';
 
 /** Game config for a start message: both clients must build exactly the same Game. */
 export function gameConfigFor(start: StartMsg): GameConfig {
@@ -35,6 +36,8 @@ export interface SessionHooks {
   onLobby?(l: LobbyState): void;
   onStart?(game: Game, ls: Lockstep): void;
   onEnd?(winner: 0 | 1 | null, scores: [number, number] | null, reason: EndReason): void;
+  /** The players' hashes differ at tick `k`: our per-body hashes there (if still kept), for the report. */
+  onDesync?(k: number, detail: { counters: number; bodies: number[] } | null): void;
   onPeer?(state: 'left' | 'back', deadline?: number): void;
   onStatus?(s: ClientStatus): void;
   onReject?(r: RejectReason): void;
@@ -42,6 +45,8 @@ export interface SessionHooks {
   onViewReset?(game: Game): void;
   /** Rollback stopped: show this (authoritative) game from now on. */
   onFallback?(game: Game): void;
+  /** Rollback is correcting a wrong guess (see Lockstep.onCorrection). */
+  onCorrection?(phase: 'before' | 'after'): void;
 }
 
 export class NetSession {
@@ -103,6 +108,9 @@ export class NetSession {
       case 'peer':
         this.hooks.onPeer?.(m.state, m.deadline);
         break;
+      case 'desync':
+        this.hooks.onDesync?.(m.k, this.ls?.details.get(m.k) ?? null);
+        break;
       case 'end':
         this.ls = null;
         this.hooks.onEnd?.(m.winner, m.scores, m.reason);
@@ -126,6 +134,8 @@ export class NetSession {
       this.client.send(msg);
     }, resume && { inputs: resume.inputs, confirmed: resume.confirmed }, this.rollback ? game : undefined);
     this.ls = ls;
+    ls.prof = perf;
+    if (this.hooks.onCorrection) ls.onCorrection = (ph) => this.hooks.onCorrection!(ph);
     ls.onViewReset = () => this.hooks.onViewReset?.(game);
     ls.onFallback = (g) => {
       this.game = g;

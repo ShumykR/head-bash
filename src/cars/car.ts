@@ -500,9 +500,17 @@ export class Car {
     return this.headBody.getWorldPoint(new Vec2(this.def.head.x * this.facing, this.def.head.y));
   }
 
+  /** Where each body is before the step (the renderer interpolates from it). Reuses its objects: runs every tick. */
   snapshot() {
-    this.prev = this.bodies.map((b) => ({ x: b.getPosition().x, y: b.getPosition().y, a: b.getAngle() }));
-    if (this.links.length) this.prevExtra = [...this.links, ...this.linkWheels.map((w) => w.body)].map((b) => ({ x: b.getPosition().x, y: b.getPosition().y, a: b.getAngle() }));
+    const bs = this.bodies;
+    for (let i = 0; i < bs.length; i++) keep(this.prev, i, bs[i]);
+    this.prev.length = bs.length;
+    if (this.links.length) {
+      const nl = this.links.length;
+      for (let i = 0; i < nl; i++) keep(this.prevExtra, i, this.links[i]);
+      for (let i = 0; i < this.linkWheels.length; i++) keep(this.prevExtra, nl + i, this.linkWheels[i].body);
+      this.prevExtra.length = nl + this.linkWheels.length;
+    }
   }
 
   /** Remove the driver head sensor (driver ejected). */
@@ -761,4 +769,15 @@ export class Car {
   destroy() {
     for (const b of this.allBodies) this.world.destroyBody(b);
   }
+}
+
+/** Store a body's place in `into[i]`, reusing the object there. */
+function keep(into: BodyState[], i: number, b: { getPosition(): { x: number; y: number }; getAngle(): number }) {
+  const p = b.getPosition();
+  const s = into[i];
+  if (s) {
+    s.x = p.x;
+    s.y = p.y;
+    s.a = b.getAngle();
+  } else into[i] = { x: p.x, y: p.y, a: b.getAngle() };
 }

@@ -14,6 +14,8 @@ interface WebApp {
   initData: string;
   initDataUnsafe: { start_param?: string; user?: { id: number; first_name?: string; last_name?: string; username?: string } };
   version: string;
+  /** Telegram client: 'android', 'ios', 'tdesktop', 'macos', 'weba', … */
+  platform?: string;
   isVersionAtLeast(v: string): boolean;
   ready(): void;
   expand(): void;
@@ -46,6 +48,8 @@ export interface TelegramPlatform {
   staging: boolean;
   /** The player's name in Telegram. */
   name: string;
+  /** The Telegram client (for diagnostics): its platform and Bot API version. */
+  client: { platform: string; version: string };
   /** Show/hide Telegram's Back button; `onBack` is what it does. */
   setBack(visible: boolean): void;
   onBack: (() => void) | null;
@@ -131,6 +135,7 @@ export async function initTelegram(): Promise<TelegramPlatform | null> {
     roomCode: m ? m[2].toUpperCase() : null,
     staging: !!m && m[1].toLowerCase() === 'ls',
     name: [u?.first_name, u?.last_name].filter(Boolean).join(' ').slice(0, 24) || u?.username || '',
+    client: { platform: wa.platform ?? '', version: wa.version ?? '' },
     onBack: null,
     setBack: (v) => {
       try { if (v) wa.BackButton.show(); else wa.BackButton.hide(); } catch { /* not supported */ }

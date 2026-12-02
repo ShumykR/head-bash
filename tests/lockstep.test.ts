@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { beforeAll, afterAll } from 'vitest';
 import { Client, netsimDefaults, setup } from './netsim';
 import { PROTO } from '../src/net/protocol';
+import { FrameProfiler } from '../src/debug/perf';
 
 // Whole matches on two (with rollback four) simulated games.
 vi.setConfig({ testTimeout: 40000 });
@@ -162,6 +163,58 @@ describe('rollback', () => {
     // at a round's start makes it take new ones (during the countdown, when sprites are rebuilt anyway).
     expect(roll.rounds).toBeGreaterThan(1);
     expect(roll.resets).toBeLessThan(roll.rounds);
+  }, 60000);
+
+  it('reports its simulation time to the frame profiler, by section', () => {
+    netsimDefaults.rollback = true;
+    try {
+      const { a, b, run } = setup(0.03, 0.08, 3, 20);
+      run(3, () => !!(a.ls && b.ls));
+      const prof = new FrameProfiler();
+      const raw = { sim: 0, simView: 0, resync: 0, view: 0, draw: 0 };
+      const add = prof.add.bind(prof);
+      prof.add = (sec, ms) => { raw[sec] += ms; add(sec, ms); };
+      a.ls!.prof = prof;
+      prof.frame();
+      for (let i = 0; i < 60 * 8; i++) {
+        run(1 / 60);
+        prof.frame();
+      }
+      const avg = prof.summary().avg;
+      expect(a.ls!.rollbacks).toBeGreaterThan(0);
+      expect(avg.sim).toBeGreaterThan(0);
+      expect(avg.simView).toBeGreaterThan(0);
+      // Copies happen only on a wrong guess: rare and short, so check the raw total.
+      expect(raw.resync).toBeGreaterThan(0);
+      expect(raw.view + raw.draw).toBe(0);
+    } finally {
+      netsimDefaults.rollback = false;
+    }
+  }, 60000);
+
+  it('announces each correction of a wrong guess before and after it, at the same tick', () => {
+    netsimDefaults.rollback = true;
+    try {
+      const { a, b, run } = setup(0.03, 0.08, 3, 20);
+      run(3, () => !!(a.ls && b.ls));
+      const ls = a.ls!;
+      const calls: [string, number][] = [];
+      ls.onCorrection = (ph) => calls.push([ph, ls.shown.stepCount]);
+      run(10);
+      expect(ls.rollbacks).toBeGreaterThan(0);
+      expect(calls.length).toBeGreaterThan(0);
+      let sameTick = 0;
+      for (let i = 0; i < calls.length; i += 2) {
+        expect(calls[i][0]).toBe('before');
+        expect(calls[i + 1]?.[0]).toBe('after');
+        if (calls[i + 1][1] === calls[i][1]) sameTick++;
+      }
+      // Normally the re-run reaches the tick that was on screen again.
+      expect(sameTick / (calls.length / 2)).toBeGreaterThan(0.8);
+      expect(a.desync || b.desync).toBe(false);
+    } finally {
+      netsimDefaults.rollback = false;
+    }
   }, 60000);
 
   it('on a calm link the input delay comes down to a couple of ticks', () => {

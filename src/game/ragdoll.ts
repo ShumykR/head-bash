@@ -23,6 +23,14 @@ export class Ragdoll {
   }
 
   snapshot() {
-    this.prev = [this.head, this.torso].map((b) => ({ x: b.getPosition().x, y: b.getPosition().y, a: b.getAngle() }));
+    const bs = [this.head, this.torso];
+    for (let i = 0; i < 2; i++) {
+      const p = bs[i].getPosition(), s = this.prev[i];
+      if (s) {
+        s.x = p.x;
+        s.y = p.y;
+        s.a = bs[i].getAngle();
+      } else this.prev[i] = { x: p.x, y: p.y, a: bs[i].getAngle() };
+    }
   }
 }

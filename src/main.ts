@@ -1,7 +1,7 @@
 import './net/detmath-install'; // must stay first: online lockstep needs identical Math in every engine
 import { FlightRecorder, buildReport, reportFileName, saveReport } from './debug/report';
 import { openNoteEditor, openBugEditor } from './debug/notes';
-import { Application, TextureSource } from 'pixi.js';
+import { Application, TextureSource, UPDATE_PRIORITY } from 'pixi.js';
 import { Game, GameEvent } from './game/game';
 import { GameView, setOnlineLabels } from './render/view';
 import { InputManager } from './input/input';
@@ -19,6 +19,8 @@ import { serverUrl, buildId } from './net/config';
 import { CODE_RE, bitsOf } from './net/protocol';
 import { OnlineUI, type LobbyBanner } from './ui/lobby';
 import { initTelegram } from './platform/telegram';
+import { perf, watchLongTasks } from './debug/perf';
+import { Telemetry } from './debug/telemetry';
 
 TextureSource.defaultOptions.scaleMode = 'nearest';
 
@@ -73,8 +75,16 @@ async function boot() {
 
   const view = new GameView(app, input);
   view.debug = q.has('debug');
+  view.smoothCorrections = !q.has('nosmooth');
   const settings = loadSettings();
   if (tg && !settings.name && tg.name) settings.name = tg.name;
+  // Match telemetry (docs/performance-plan.md §4): one anonymous report per match, unless turned off.
+  const telemetry = new Telemetry({ build: buildId(), perf, enabled: () => settings.telemetry !== false, tg: tg?.client });
+  void telemetry.init();
+  window.addEventListener('error', (e) => telemetry.error(`${e.message} @${(e.filename || '').split('/').pop()}:${e.lineno}:${e.colno}`));
+  window.addEventListener('unhandledrejection', (e) => telemetry.error(`unhandled: ${String((e as PromiseRejectionEvent).reason)}`));
+  // Closing the page mid-match: the report is queued now and sent at the next start.
+  window.addEventListener('pagehide', () => telemetry.active && telemetry.finish('aborted', {}, true));
   let state: State = 'menu';
   let mode: Mode = 'pvp';
   let game: Game | null = null;
@@ -127,6 +137,8 @@ async function boot() {
       netLogLs = ls;
       const g = s.game;
       netLog = new NetLog(s, { build: buildId(), slot: s.slot, rollback: ls.rollback, telegram: !!tg, cars: g?.cars.map((c) => c.def.id), map: g?.map.id, ua: navigator.userAgent });
+      const lsNow = ls;
+      telemetry.setNet({ samples: netLog.samples, get rollbacks() { return lsNow.rollbacks; }, get mismatches() { return lsNow.mismatches; }, get delay() { return lsNow.delay; } });
     }
     if (ls && netLog) {
       const n = netLog.samples.length;
@@ -153,10 +165,40 @@ async function boot() {
         ? `очікування ${wait}% · прогноз ${ls.predicted} т · відкатів ${ls.rollbacks - statsRb0}`
         : `очікування ${wait}% · запас ${ls.peerMargin} т`,
       `кадр ${((statsT / statsFrames) * 1000).toFixed(1)} мс · гірший ${Math.round(statsWorst * 1000)}`,
+      perfLine(),
     ].join('\n');
     statsT = statsFrames = statsWorst = 0;
     statsStall0 = ls.stallTime;
     statsRb0 = ls.rollbacks;
+  };
+
+  /** Where the last second's frames went (ms per frame): simulation, guessing, copying, renderer, drawing, the browser. */
+  const perfLine = () => {
+    const p = perf.latest;
+    if (!p) return 'час кадру: —';
+    return `сим ${p.sim} · прогноз ${p.simView} · копія ${p.resync} · рендер ${p.view}+${p.draw} · браузер ${p.gap}`;
+  };
+
+  /** Battery saver: at most 60 frames a second (a 120 Hz phone otherwise draws twice as often and heats up). */
+  // Only on fast screens (> 100 Hz): Pixi's limiter rounds frame times down, so a cap on a 60 Hz
+  // screen would drop every other frame. 80 lets every second frame of 120 Hz through (60 fps),
+  // every second of 144 Hz (72).
+  let refreshHz = 60;
+  function applyFpsCap() {
+    app.ticker.maxFPS = (settings.fps60 || q.has('fps60')) && refreshHz > 100 ? 80 : 0;
+  }
+  void measureRefresh().then((hz) => {
+    refreshHz = hz;
+    telemetry.device.hz = hz;
+    applyFpsCap();
+  });
+
+  /** Once: tell the player that diagnostics are sent (and where to turn them off). */
+  const noticeTelemetry = () => {
+    if (settings.telemetryNoticed || !settings.telemetry) return;
+    settings.telemetryNoticed = true;
+    saveSettings(settings);
+    setTimeout(() => say('Гра надсилає анонімну діагностику (плавність, мережа). Вимкнути — в «Налаштуваннях»'), 1500);
   };
 
   const pauseBtn = document.createElement('button');
@@ -248,6 +290,8 @@ async function boot() {
   };
 
   const onEvent = (e: GameEvent) => {
+    if (game) telemetry.roundEvent(e, game);
+    if (e.type === 'matchEnd' && !online) telemetry.finish('score');
     if (state === 'menu') return; // attract mode is silent
     if (online?.ls?.catchingUp) return; // re-simulating after a reconnect: no sound burst
     if (tg) {
@@ -280,7 +324,11 @@ async function boot() {
     }
   };
 
-  const newGame = (cfg: ConstructorParameters<typeof Game>[0]) => showGame(new Game(cfg));
+  const newGame = (cfg: ConstructorParameters<typeof Game>[0]) => {
+    netLog?.finish(); // the previous online match keeps its profile
+    perf.reset(); // each match gets its own profile
+    return showGame(new Game(cfg));
+  };
   /** Show a game: sounds, the flight recorder and the renderer follow it. */
   const showGame = (g: Game) => {
     game = g;
@@ -296,6 +344,7 @@ async function boot() {
   /** Leave the online room (any local game or the menu ends online play). */
   const leaveOnline = () => {
     if (!online) return;
+    if (telemetry.active) telemetry.finish('aborted');
     const s = online;
     online = null; // first: closing the socket reports 'closed', which must not look like a lost connection
     s.leave();
@@ -308,6 +357,7 @@ async function boot() {
 
   const startDemo = () => {
     leaveOnline();
+    if (telemetry.active) telemetry.finish('aborted'); // left a match for the menu
     const a = CARS[Math.floor(Math.random() * CARS.length)], b = CARS[Math.floor(Math.random() * CARS.length)];
     const g = newGame({ cars: [a, b], maps: MAPS, randomMaps: true, randomCars: true, carPool: CARS, target: 999, roundTime: 40 });
     g.controllers[0] = new Bot('hard', 11);
@@ -329,6 +379,8 @@ async function boot() {
       seed: q.has('seed') ? Number(q.get('seed')) : undefined,
     });
     if (mode === 'bot') g.controllers[1] = new Bot(settings.bot, Date.now() & 0xffff);
+    if (!q.has('bots')) telemetry.begin(g, { mode: mode === 'bot' ? 'bot' : 'pvp', server: serverUrl(q) });
+    noticeTelemetry();
     input.solo = mode === 'bot';
     relayout();
     if (q.has('bots')) {
@@ -376,6 +428,10 @@ async function boot() {
         const me = s.slot ?? 0;
         setOnlineLabels({ me, foe: s.lobby?.players[1 - me]?.name ?? '' });
         const g = newGame(cfg);
+        // Back in the same match after a reconnect: the same report goes on.
+        if (telemetry.active && telemetry.room === s.code) telemetry.setGame(g, 'reconnect');
+        else telemetry.begin(g, { mode: 'online', server: serverUrl(q, staging), room: s.code ?? undefined, slot: me, rollback: s.rollback });
+        noticeTelemetry();
         view.localSlot = me;
         input.solo = true;
         relayout();
@@ -388,7 +444,12 @@ async function boot() {
         return g;
       },
       onViewReset: () => view.rebuild(),
-      onFallback: (g) => showGame(g),
+      onCorrection: (phase) => view.correction(phase),
+      onFallback: (g) => {
+        telemetry.setGame(g);
+        showGame(g);
+      },
+      onDesync: (k, detail) => telemetry.event('desync', { k, ...(detail ? { detail } : {}) }),
       onLobby: (l) => {
         if (l.phase !== 'lobby' || s.slot === null) return;
         const me = l.players[s.slot];
@@ -412,7 +473,10 @@ async function boot() {
           u.searchParams.set('room', s.code);
           history.replaceState(null, '', u);
         }
-        if (st === 'reconnecting') say('Зв’язок втрачено, перепідключення…');
+        if (st === 'reconnecting') {
+          say('Зв’язок втрачено, перепідключення…');
+          telemetry.event('reconnect');
+        }
         if (st === 'closed' && online === s) {
           say('З’єднання з сервером закрито');
           leaveOnline();
@@ -422,7 +486,9 @@ async function boot() {
       },
       onPeer: (st, deadline) => say(st === 'left' ? `Суперник відключився (${Math.max(0, Math.round(((deadline ?? Date.now()) - Date.now()) / 1000))} с на повернення)` : 'Суперник повернувся'),
       onEnd: (winner, scores, reason) => {
+        netLog?.finish();
         netLog?.save();
+        telemetry.finish(reason, { winner, scores: scores ?? undefined });
         const win = winner !== null && winner === s.slot;
         const sc = scores ? ` ${scores[s.slot ?? 0]} : ${scores[1 - (s.slot ?? 0)]}` : '';
         onlineBanner =
@@ -497,7 +563,10 @@ async function boot() {
     online: () => onlineUI.showEntry(),
     changeCars: () => menu.showCars(mode, () => menu.showMaps(() => startMatch(), () => menu.showMain())),
     install: null,
-    settingsChanged: () => saveSettings(settings),
+    settingsChanged: () => {
+      saveSettings(settings);
+      applyFpsCap();
+    },
   });
   const onlineUI = new OnlineUI(menu, settings, {
     create: () => openOnline(),
@@ -543,6 +612,7 @@ async function boot() {
   };
   window.addEventListener('pointerdown', () => audio.unlock(), { once: false });
   document.addEventListener('visibilitychange', () => {
+    if (document.hidden) telemetry.event('hidden');
     if (document.hidden && !frozen && !online) pause();
   });
 
@@ -571,7 +641,17 @@ async function boot() {
 
   /** Time of the previous online frame (performance.now), for real elapsed time. */
   let netLastMs = 0;
+  // Frame profiler: our callback runs first, then Pixi draws (LOW priority), then the marker below
+  // (UTILITY, after drawing) closes the `draw` section.
+  watchLongTasks();
+  applyFpsCap();
+  let drawStart = 0;
+  app.ticker.add(() => {
+    if (drawStart) perf.add('draw', performance.now() - drawStart);
+    drawStart = 0;
+  }, null, UPDATE_PRIORITY.UTILITY);
   app.ticker.add((t) => {
+    perf.frame();
     const vs = viewportSize();
     if (vs.width !== app.screen.width || vs.height !== app.screen.height) fit();
     const dt = Math.min(t.deltaMS / 1000, 0.1);
@@ -594,9 +674,13 @@ async function boot() {
       game.inputs[1] = input.dir(1);
       game.actions[0] = state === 'play' && input.action(0);
       game.actions[1] = state === 'play' && input.action(1);
-      game.frame(dt);
+      const g = game;
+      perf.time('sim', () => g.frame(dt));
     }
+    const vt = performance.now();
     view.render(state === 'paused' || frozen ? 0 : dt);
+    drawStart = performance.now();
+    perf.add('view', drawStart - vt);
     if (state === 'play' && !frozen) {
       audio.setEngines(game.cars.map((c, i) => ({ load: c.engineLoad, throttle: c.input !== 0, alive: c.alive, pitch: i === 0 ? 1 : 1.12 })));
       if (overTimer > 0) {
@@ -612,6 +696,8 @@ async function boot() {
 
   (window as any).__ready = true;
   (window as any).__view = view;
+  (window as any).__perf = perf;
+  (window as any).__telemetry = telemetry;
   (window as any).__bugReport = reportBug;
   (window as any).__app = { menu, settings, get state() { return state; } };
 }
@@ -624,4 +710,19 @@ function viewportSize(): { width: number; height: number } {
   const width = Math.round(vv?.width || window.innerWidth);
   const height = Math.round(vv?.height || window.innerHeight);
   return { width: Math.max(1, width), height: Math.max(1, height) };
+}
+
+/** The screen's refresh rate (Hz), from the median of a few animation frames. */
+function measureRefresh(frames = 40): Promise<number> {
+  return new Promise((done) => {
+    const ts: number[] = [];
+    const tick = (t: number) => {
+      ts.push(t);
+      if (ts.length <= frames) return void requestAnimationFrame(tick);
+      const d = ts.slice(1).map((x, i) => x - ts[i]).sort((a, b) => a - b);
+      const med = d[d.length >> 1];
+      done(med > 0 ? Math.round(1000 / med) : 60);
+    };
+    requestAnimationFrame(tick);
+  });
 }
