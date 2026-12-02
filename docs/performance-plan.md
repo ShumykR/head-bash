@@ -156,6 +156,14 @@
   - `GET /api/admin/reports/<id>` — звіт як надісланий;
   - `GET /api/admin/stats?by=model&since=7d` — середні p50/p95/p99, fps, ділянки кадру, пінг, очікування, відкати, суми помилок і розсинхронізацій по групах (`platform`, `model`, `build`, `gpu`, `mode`, `tg_perf`, `tg_platform`, `os`, `end_reason`);
   - `GET /api/admin/desyncs?since=7d` — матчі з розсинхронізацією і звіти обох гравців.
+- **Як читати звіти (зокрема Claude в хмарній сесії):** ключ лежить у змінній середовища `HEADBASH_ADMIN_KEY` (те саме значення, що `ADMIN_KEY` у GitHub Secrets). Приклади:
+  ```sh
+  S=https://head-bash-staging.headbash.workers.dev   # production: https://head-bash.headbash.workers.dev (після злиття в main)
+  curl -s -H "authorization: Bearer $HEADBASH_ADMIN_KEY" "$S/api/admin/stats?by=model&since=7d"
+  curl -s -H "authorization: Bearer $HEADBASH_ADMIN_KEY" "$S/api/admin/reports?since=1d&limit=20"
+  curl -s -H "authorization: Bearer $HEADBASH_ADMIN_KEY" "$S/api/admin/reports/<id>"
+  curl -s -H "authorization: Bearer $HEADBASH_ADMIN_KEY" "$S/api/admin/desyncs?since=30d"
+  ```
 - **Секрети** (GitHub → Settings → Secrets → Actions; CI передає їх у Worker через `wrangler secret put`): `ADMIN_KEY` (обов'язковий для адмін-API), `RESEND_API_KEY` і `REPORT_EMAIL` (для етапу 5). Одне значення для production і staging.
 - **Перевірки:** `tests/telemetry.test.ts` (сервер на `node:sqlite`, клієнт з фейковою мережею), `npm run telemetry-e2e` (справжній браузер → локальний `wrangler dev` → читання через адмін-API), після деплою CI перевіряє `POST /api/telemetry` і ключ адмін-API.
 
