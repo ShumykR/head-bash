@@ -18,15 +18,15 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/ShumykR/gameeee.git"
+    "url": "git+https://github.com/ShumykR/head-bash.git"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "bugs": {
-    "url": "https://github.com/ShumykR/gameeee/issues"
+    "url": "https://github.com/ShumykR/head-bash/issues"
   },
-  "homepage": "https://github.com/ShumykR/gameeee#readme",
+  "homepage": "https://github.com/ShumykR/head-bash#readme",
   "dependencies": {
     "@stdlib/math-base-special-atan2": "0.3.1",
     "@stdlib/math-base-special-cos": "0.3.1",
