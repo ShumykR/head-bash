@@ -26,6 +26,10 @@ export interface NetSample {
   frame: number;
   worst: number;
   status: string;
+  /** How inputs travelled: 'ws' (the room only), 'p2p' or 'turn' (direct channel + the room). */
+  via?: string;
+  /** Share of the other player's input that came first by the direct channel this second (%). */
+  direct?: number;
 }
 
 const KEY = 'hba-netlog-last';
@@ -40,6 +44,8 @@ export class NetLog {
   private stall0 = 0;
   private rb0 = 0;
   private rt0 = 0;
+  private dIn0 = 0;
+  private dFirst0 = 0;
   /** The frame profile as it was when the match ended (the profiler moves on to the next game). */
   private perfDone: ReturnType<typeof perf.report> | null = null;
 
@@ -75,7 +81,12 @@ export class NetLog {
       frame: Math.round((this.secT / this.frames) * 1000),
       worst: Math.round(this.worst * 1000),
       status: c.status,
+      via: this.s.transport,
     });
+    const din = ls.directIn - this.dIn0, dfirst = ls.directFirst - this.dFirst0;
+    if (din > 0) this.samples[this.samples.length - 1].direct = Math.round((dfirst / Math.max(1, din)) * 100);
+    this.dIn0 = ls.directIn;
+    this.dFirst0 = ls.directFirst;
     // An hour at most.
     if (this.samples.length > 3600) this.samples.shift();
     this.stall0 = ls.stallTime;

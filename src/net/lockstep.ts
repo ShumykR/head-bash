@@ -167,9 +167,15 @@ export class Lockstep {
     }
   }
 
-  /** The other player's input arrived (relayed by the room). */
-  receive(p: 0 | 1, k: number, c?: InputChange[], w?: number, a?: number, d?: number) {
-    if (p === this.slot || k <= this.confirmed[p]) return;
+  /**
+   * The other player's input arrived (relayed by the room, or directly). Returns whether it was new.
+   *
+   * A message confirming tick `k` must carry every change between what we confirmed for them and
+   * `k`: the room's stream does (it is ordered and complete), and direct packets carry all changes
+   * after what we told them we have (`ack`), which is never past what we confirmed.
+   */
+  receive(p: 0 | 1, k: number, c?: InputChange[], w?: number, a?: number, d?: number): boolean {
+    if (p === this.slot || k <= this.confirmed[p]) return false;
     // Rollback: our input delay is what the other player needs (they see how late our input comes).
     if (this.view && d !== undefined) this.delay = Math.max(ROLLBACK_MIN_DELAY, Math.min(DELAY_CAP, d));
     if (this.view && w !== undefined) {
@@ -185,6 +191,47 @@ export class Lockstep {
       if (this.view && ch[0] < this.view.stepCount) this.dirty = true;
     }
     this.confirmed[p] = k;
+    return true;
+  }
+
+  // ---- direct channel (WebRTC) --------------------------------------------------------------
+
+  /**
+   * Send our confirmations straight to the other player too (an unreliable channel: packets may be
+   * lost or come out of order). Each packet repeats every change they have not confirmed having,
+   * so a lost one costs nothing: the next carries the same.
+   */
+  sendDirect: ((m: DirectMsg) => void) | null = null;
+  /** The furthest of our ticks the other player has told us they know (from their direct packets). */
+  private peerAck = -1;
+  /** Direct packets: received, and of those the ones that brought news first (before the room's copy). */
+  directIn = 0;
+  directFirst = 0;
+
+  /** A packet from the direct channel. */
+  receiveDirect(m: DirectMsg) {
+    this.directIn++;
+    if (m.ack > this.peerAck) this.peerAck = Math.min(m.ack, this.confirmed[this.slot]);
+    if (this.receive((1 - this.slot) as 0 | 1, m.k, m.c, m.w, m.a, m.d)) this.directFirst++;
+  }
+
+  private flushDirect() {
+    if (!this.sendDirect) return;
+    const k = this.confirmed[this.slot];
+    // Our changes after what they have (newest last), at most DIRECT_MAX_CHANGES: if they lack
+    // more than that, the room's copy (complete) catches them up.
+    const tl = this.tl[this.slot];
+    let i = tl.length;
+    while (i > 0 && tl[i - 1][0] > this.peerAck) i--;
+    if (tl.length - i > DIRECT_MAX_CHANGES) return;
+    const m: DirectMsg = { k, ack: this.confirmed[1 - this.slot] };
+    if (i < tl.length) m.c = tl.slice(i);
+    if (this.view) {
+      m.w = Math.floor(this.clock);
+      m.a = Math.round(this.rawAdvantage * 10);
+      m.d = this.wantPeer;
+    }
+    this.sendDirect(m);
   }
 
   /** Rollback is on (a separate game is shown). */
@@ -520,6 +567,7 @@ export class Lockstep {
       msg.d = this.wantPeer;
     }
     this.send(msg);
+    this.flushDirect();
     this.pending = [];
     this.lastSent = k;
   }
@@ -530,5 +578,10 @@ function guessable(v: Game): boolean {
   if (v.phase === 'play' || v.phase === 'countdown') return true;
   return v.phase === 'roundEnd' && v.phaseTime + STEP_DT * 1.5 < ROUND_END_DELAY;
 }
+
+/** A direct-channel packet: like the room's `in`, plus how far we know their input (`ack`). */
+export interface DirectMsg { k: number; ack: number; c?: InputChange[]; w?: number; a?: number; d?: number }
+/** Changes one direct packet may carry. */
+const DIRECT_MAX_CHANGES = 48;
 
 const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());

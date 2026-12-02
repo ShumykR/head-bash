@@ -6,7 +6,8 @@ import { SERVER, WEB, LOCAL_ADMIN_KEY, startServers, until } from './online-env.
 
 const stop = await startServers();
 const HTTP = SERVER.replace(/^ws/, 'http');
-const KEY = process.env.ADMIN_KEY || LOCAL_ADMIN_KEY;
+// A deployed server (ONLINE_SERVER) needs the real key; the local one has its own.
+const KEY = process.env.ONLINE_SERVER ? process.env.ADMIN_KEY || process.env.HEADBASH_ADMIN_KEY : LOCAL_ADMIN_KEY;
 const admin = (p) => fetch(`${HTTP}/api/admin/${p}`, { headers: { authorization: `Bearer ${KEY}` } }).then(async (r) => {
   if (!r.ok) throw new Error(`${p}: ${r.status} ${await r.text()}`);
   return r.json();
@@ -27,7 +28,13 @@ try {
   });
   if (!sent.id) throw new Error('no report was made');
   if (sent.left) throw new Error(`the report stayed in the queue (${sent.left})`);
-  const row = await until(async () => (await admin(`reports?install=${encodeURIComponent((await admin(`reports/${sent.id}`)).install)}`)).reports.find((r) => r.id === sent.id), 10000, 'report row');
+  let lastErr = null;
+  const row = await until(async () => {
+    try {
+      const raw0 = await admin(`reports/${sent.id}`);
+      return (await admin(`reports?install=${encodeURIComponent(raw0.install)}`)).reports.find((r) => r.id === sent.id);
+    } catch (e) { lastErr = e; throw e; }
+  }, 10000, 'report row').catch((e) => { throw new Error(`${e.message} (${lastErr?.message ?? 'not listed'})`); });
   console.log('row:', JSON.stringify({ platform: row.platform, gpu: row.gpu, mode: row.mode, end: row.end_reason, p50: row.p50, p95: row.p95, fps: row.fps, sim: row.sim, view: row.view, draw: row.draw, gap: row.gap }));
   const raw = await admin(`reports/${sent.id}`);
   if (row.mode !== 'bot' || row.end_reason !== 'aborted' || !(row.p95 > 0) || !(raw.perf.samples.length >= 5)) throw new Error('report incomplete');

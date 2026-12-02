@@ -79,7 +79,11 @@ export interface TelemetryReport {
   /** The frame profiler's report (src/debug/perf.ts): summary + per-second samples. */
   perf: { summary: Record<string, unknown>; samples: Record<string, number>[] };
   /** Online: the network log's per-second samples (src/net/netlog.ts) and counters. */
-  net?: { samples: Record<string, unknown>[]; rollbacks?: number; mismatches?: number; delay?: number };
+  net?: {
+    samples: Record<string, unknown>[]; rollbacks?: number; mismatches?: number; delay?: number;
+    /** Direct channel (WebRTC): how inputs travelled at the end ('ws' | 'p2p' | 'turn'), channels opened / failed, packets in / first. */
+    transport?: string; directOpened?: number; directFailed?: number; directIn?: number; directFirst?: number;
+  };
   events: TelemetryEvent[];
 }
 

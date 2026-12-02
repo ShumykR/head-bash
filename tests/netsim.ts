@@ -23,6 +23,11 @@ export class Net {
     this.lastAt.set(link, at);
     this.q.push({ at, deliver });
   }
+  /** An unreliable, unordered link (WebRTC DataChannel without retransmits): lost with probability `loss`. */
+  sendLossy(deliver: () => void, latency: number, jitter: number, loss: number) {
+    if (this.rand() < loss) return;
+    this.q.push({ at: this.t + latency + this.rand() * jitter, deliver });
+  }
   pump() {
     this.q.sort((a, b) => a.at - b.at);
     while (this.q.length && this.q[0].at <= this.t) this.q.shift()!.deliver();
@@ -81,7 +86,17 @@ export class Client {
       if (m.t === 'hash') this.hashes.set(m.k, m.h);
       this.toServer(m);
     }, resume, this.view ?? undefined);
+    const d = this.direct;
+    if (d) {
+      this.ls.sendDirect = (m) => {
+        const raw = JSON.stringify(m);
+        this.net.sendLossy(() => this.connected && d.peer.connected && d.peer.ls?.receiveDirect(JSON.parse(raw)), d.latency, d.jitter, d.loss);
+      };
+    }
   }
+
+  /** A direct (WebRTC-like) link to the other client: latency, jitter, loss. */
+  direct: { peer: Client; latency: number; jitter: number; loss: number } | null = null;
 
   /** Seconds between this client's frames (0 = every frame of the loop): a slow device renders less often. */
   frameInterval = 0;

@@ -29,13 +29,16 @@ const COLUMNS = [
   'dev_at', 'build', 'install', 'platform', 'model', 'os', 'tg_platform', 'tg_perf', 'gpu', 'cores', 'mem_gb', 'dpr',
   'mode', 'room', 'slot', 'end_reason', 'rollback', 'rounds', 'sec', 'frames', 'p50', 'p95', 'p99', 'fps',
   'sim', 'sim_view', 'resync', 'view', 'draw', 'gap', 'long_tasks', 'rtt', 'wait_pct', 'rollbacks', 'mismatches', 'desyncs', 'errors',
+  'transport', 'direct_pct',
 ] as const;
+/** Text columns (the rest are numbers). */
+const TEXT = new Set(['build', 'install', 'platform', 'model', 'os', 'tg_platform', 'tg_perf', 'gpu', 'mode', 'room', 'end_reason', 'transport']);
 type Column = (typeof COLUMNS)[number];
 
 /** Columns the admin stats can group by. */
-const GROUPS = new Set(['platform', 'model', 'build', 'gpu', 'mode', 'tg_perf', 'tg_platform', 'os', 'end_reason']);
+const GROUPS = new Set(['platform', 'model', 'build', 'gpu', 'mode', 'tg_perf', 'tg_platform', 'os', 'end_reason', 'transport']);
 /** Columns the admin list can filter on (exact match). */
-const FILTERS = ['platform', 'model', 'build', 'mode', 'end_reason', 'room', 'install', 'tg_perf'] as const;
+const FILTERS = ['platform', 'model', 'build', 'mode', 'end_reason', 'room', 'install', 'tg_perf', 'transport'] as const;
 
 export class TelemetryError extends Error {
   constructor(readonly status: number, readonly code: string, message: string) {
@@ -152,6 +155,8 @@ export function summarize(r: TelemetryReport): Record<Column, string | number | 
     mismatches: num(r.net?.mismatches),
     desyncs: r.events.filter((e) => e?.kind === 'desync').length || (m.end === 'desync' ? 1 : 0),
     errors: r.events.filter((e) => e?.kind === 'error').length,
+    transport: str(r.net?.transport, 8),
+    direct_pct: num(r.net?.directIn) && num(r.net?.directFirst) !== null ? Math.round((r.net!.directFirst! / r.net!.directIn!) * 100) : null,
   };
 }
 
@@ -170,9 +175,20 @@ export class TelemetryCore {
     this.sql.exec(`CREATE TABLE IF NOT EXISTS reports (
       id TEXT PRIMARY KEY,
       at INTEGER NOT NULL,
-      ${COLUMNS.map((c) => `${c} ${['build', 'install', 'platform', 'model', 'os', 'tg_platform', 'tg_perf', 'gpu', 'mode', 'room', 'end_reason'].includes(c) ? 'TEXT' : 'REAL'}`).join(',\n      ')},
+      ${COLUMNS.map((c) => `${c} ${TEXT.has(c) ? 'TEXT' : 'REAL'}`).join(',\n      ')},
       raw TEXT
     )`);
+    // Columns added after the table was first made.
+    let have: Set<string> | null = null;
+    try {
+      have = new Set(this.sql.exec('SELECT name FROM pragma_table_info(?)', 'reports').toArray().map((r) => String(r.name)));
+    } catch { /* not allowed here: try each column */ }
+    for (const c of COLUMNS) {
+      if (have?.has(c)) continue;
+      try {
+        this.sql.exec(`ALTER TABLE reports ADD COLUMN ${c} ${TEXT.has(c) ? 'TEXT' : 'REAL'}`);
+      } catch { /* already there */ }
+    }
     this.sql.exec('CREATE INDEX IF NOT EXISTS reports_at ON reports(at)');
     this.sql.exec('CREATE INDEX IF NOT EXISTS reports_room ON reports(room)');
   }
@@ -246,7 +262,7 @@ export class TelemetryCore {
         ROUND(AVG(fps), 1) AS fps, ROUND(AVG(sim), 2) AS sim, ROUND(AVG(sim_view), 2) AS sim_view, ROUND(AVG(resync), 2) AS resync,
         ROUND(AVG(view), 2) AS view, ROUND(AVG(draw), 2) AS draw, ROUND(AVG(gap), 2) AS gap,
         ROUND(AVG(rtt), 0) AS rtt, ROUND(AVG(wait_pct), 1) AS wait_pct, ROUND(AVG(rollbacks), 1) AS rollbacks,
-        SUM(desyncs) AS desyncs, SUM(errors) AS errors, SUM(long_tasks) AS long_tasks
+        SUM(desyncs) AS desyncs, SUM(errors) AS errors, SUM(long_tasks) AS long_tasks, ROUND(AVG(direct_pct), 0) AS direct_pct
       FROM reports ${where} GROUP BY ${by} ORDER BY n DESC LIMIT 200`,
       ...args,
     ).toArray();

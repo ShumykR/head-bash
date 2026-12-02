@@ -63,6 +63,8 @@ interface Slot {
   rtt: number;
   /** Epoch ms by which a dropped player must reconnect. */
   deadline: number | null;
+  /** WebRTC setup messages relayed for this player since they connected or the match started. */
+  sigs?: number;
 }
 
 interface Match {
@@ -91,6 +93,8 @@ export interface RoomSnapshot {
 }
 
 const HELLO_SEC = 10;
+/** WebRTC setup messages relayed per player per connection or match (a setup takes a dozen or so). */
+const MAX_SIGS = 200;
 const RESULT_WAIT_SEC = 10;
 const EMPTY_ROOM_SEC = 120;
 /** A client may not run more than this many ticks ahead of the other's confirmed input. */
@@ -271,6 +275,7 @@ export class RoomCore {
       }
       s.connId = conn.id;
       s.deadline = null;
+      s.sigs = 0;
     } else {
       p = this.slots.findIndex((s) => !s);
       if (p === -1) return this.reject(conn, 'full');
@@ -328,10 +333,22 @@ export class RoomCore {
         return this.checkEmpty();
       case 'hello':
         return;
+      case 'sig':
+        // WebRTC setup between the two players: passed on, a bounded number per connection.
+        s.sigs = (s.sigs ?? 0) + 1;
+        if (s.sigs > MAX_SIGS) return;
+        if (this.slots[1 - p]?.connId) this.sendTo(1 - p, { t: 'sig', d: m.d });
+        return;
     }
   }
 
+  /** A token belongs to a player seated here (for the ICE server credentials the room hands out). */
+  hasToken(token: string): boolean {
+    return !!token && this.slots.some((s) => s?.token === token);
+  }
+
   private startMatch() {
+    for (const s of this.slots) if (s) s.sigs = 0;
     const [a, b] = this.slots as Slot[];
     const start: StartMsg = {
       t: 'start',

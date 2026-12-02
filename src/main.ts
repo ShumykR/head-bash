@@ -138,7 +138,12 @@ async function boot() {
       const g = s.game;
       netLog = new NetLog(s, { build: buildId(), slot: s.slot, rollback: ls.rollback, telegram: !!tg, cars: g?.cars.map((c) => c.def.id), map: g?.map.id, ua: navigator.userAgent });
       const lsNow = ls;
-      telemetry.setNet({ samples: netLog.samples, get rollbacks() { return lsNow.rollbacks; }, get mismatches() { return lsNow.mismatches; }, get delay() { return lsNow.delay; } });
+      telemetry.setNet({
+        samples: netLog.samples,
+        get rollbacks() { return lsNow.rollbacks; }, get mismatches() { return lsNow.mismatches; }, get delay() { return lsNow.delay; },
+        get transport() { return s.transport; }, get directOpened() { return s.directOpened; }, get directFailed() { return s.directFailed; },
+        get directIn() { return lsNow.directIn; }, get directFirst() { return lsNow.directFirst; },
+      });
     }
     if (ls && netLog) {
       const n = netLog.samples.length;
@@ -165,6 +170,7 @@ async function boot() {
         ? `очікування ${wait}% · прогноз ${ls.predicted} т · відкатів ${ls.rollbacks - statsRb0}`
         : `очікування ${wait}% · запас ${ls.peerMargin} т`,
       `кадр ${((statsT / statsFrames) * 1000).toFixed(1)} мс · гірший ${Math.round(statsWorst * 1000)}`,
+      `канал: ${s.transport === 'ws' ? 'сервер' : s.transport === 'turn' ? 'напряму через ретранслятор + сервер' : 'напряму + сервер'}${netLog?.samples.at(-1)?.direct !== undefined ? ` · першими напряму ${netLog!.samples.at(-1)!.direct}%` : ''}`,
       perfLine(),
     ].join('\n');
     statsT = statsFrames = statsWorst = 0;
@@ -512,6 +518,8 @@ async function boot() {
     });
     // Rollback is on; ?lockstep plays the plain lockstep way (to compare).
     s.rollback = !q.has('lockstep');
+    // The direct (WebRTC) channel next to the room's relay; ?nortc turns it off (to compare).
+    if (q.has('nortc')) s.direct = false;
     online = s;
     (window as any).__online = s;
     onlineUI.showConnecting();

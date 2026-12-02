@@ -39,6 +39,11 @@ interface NetSource {
   rollbacks?: number;
   mismatches?: number;
   delay?: number;
+  transport?: string;
+  directOpened?: number;
+  directFailed?: number;
+  directIn?: number;
+  directFirst?: number;
 }
 
 export interface TelemetryDeps {
@@ -178,6 +183,8 @@ export class Telemetry {
         ...(this.net.rollbacks !== undefined ? { rollbacks: this.net.rollbacks } : {}),
         ...(this.net.mismatches !== undefined ? { mismatches: this.net.mismatches } : {}),
         ...(this.net.delay !== undefined ? { delay: this.net.delay } : {}),
+        ...(this.net.transport !== undefined ? { transport: this.net.transport } : {}),
+        ...(this.net.directOpened !== undefined ? { directOpened: this.net.directOpened, directFailed: this.net.directFailed, directIn: this.net.directIn, directFirst: this.net.directFirst } : {}),
       };
     }
     this.net = null;

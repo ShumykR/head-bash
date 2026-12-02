@@ -36,6 +36,9 @@ jobs:
       ADMIN_KEY: ${{ secrets.ADMIN_KEY }}
       RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
       REPORT_EMAIL: ${{ secrets.REPORT_EMAIL }}
+      # Cloudflare Realtime TURN key for the players' direct channel (optional; without it STUN only).
+      TURN_KEY_ID: ${{ secrets.TURN_KEY_ID }}
+      TURN_KEY_API_TOKEN: ${{ secrets.TURN_KEY_API_TOKEN }}
     outputs:
       ws: ${{ steps.deploy.outputs.ws }}
     steps:
@@ -81,10 +84,10 @@ jobs:
         run: |
           if [ "$GITHUB_REF" = "refs/heads/main" ]; then ENV_ARGS=""; else ENV_ARGS="--env staging"; fi
           printf '%s' "$BOT_API_KEY" | npx wrangler secret put BOT_API_KEY $ENV_ARGS
-      - name: Telemetry secrets
+      - name: Telemetry and TURN secrets
         run: |
           if [ "$GITHUB_REF" = "refs/heads/main" ]; then ENV_ARGS=""; else ENV_ARGS="--env staging"; fi
-          for name in ADMIN_KEY RESEND_API_KEY REPORT_EMAIL; do
+          for name in ADMIN_KEY RESEND_API_KEY REPORT_EMAIL TURN_KEY_ID TURN_KEY_API_TOKEN; do
             if [ -n "${!name}" ]; then printf '%s' "${!name}" | npx wrangler secret put "$name" $ENV_ARGS; else echo "No $name: skipped"; fi
           done
       - name: Smoke test the live server

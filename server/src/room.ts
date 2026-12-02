@@ -13,6 +13,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { Conn, RoomCore, RoomEvent, RoomSnapshot } from './room-core';
 import type { RoomReport } from './hub-core';
 import { verifyInitData } from './tgauth';
+import { iceServers } from './ice';
 import type { ServerMsg } from '../../src/net/protocol';
 import type { Env } from './worker';
 
@@ -44,6 +45,13 @@ export class Room extends DurableObject<Env> {
 
   async fetch(req: Request): Promise<Response> {
     const url = new URL(req.url);
+    if (url.pathname === '/internal/ice') {
+      // Only a player seated in this room gets relay credentials.
+      const { token } = (await req.json()) as { token: string };
+      const headers = { 'content-type': 'application/json', 'access-control-allow-origin': '*', 'cache-control': 'no-store' };
+      if (!this.core?.hasToken(token)) return new Response(JSON.stringify({ error: { code: 'unauthorized', message: 'Not a player here' } }), { status: 403, headers });
+      return new Response(JSON.stringify({ iceServers: await iceServers(this.env) }), { headers });
+    }
     if (url.pathname === '/internal/cancel') {
       this.core?.cancel();
       this.core = null;

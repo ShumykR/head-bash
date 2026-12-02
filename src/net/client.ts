@@ -33,6 +33,10 @@ export class NetClient {
   onReject: ((r: RejectReason) => void) | null = null;
   private ws: WebSocket | null = null;
   private token: string | undefined;
+  /** Our seat's token in the room (proves we are a player here, e.g. for ICE servers). */
+  get seatToken(): string | undefined { return this.token; }
+  /** The room server (ws:// or wss://). */
+  get server(): string { return this.opts.server; }
   private pingTimer = 0;
   private retryUntil = 0;
   private closedByUs = false;
