@@ -274,25 +274,103 @@ class CarView {
     }
   }
 
-  sync(alpha: number, time: number) {
+  // ---- online correction smoothing --------------------------------------------------------
+  // After a wrong guess the shown game jumps to the right state. Instead of showing the jump, the
+  // difference (where each body was drawn minus where it is now, at the same tick) is kept as an
+  // offset that fades out over ~0.1 s. Drawing only: the simulation is untouched.
+  /** Per body (chassis, wheels, then links and link wheels): x, y, angle. */
+  private snap: number[] = [];
+  private snapOk = false;
+  private off: number[] = [];
+  private offOn = false;
+
+  /** All the car's bodies in drawing order (body, wheels, links, link wheels). */
+  private bodyAt(i: number) {
+    const c = this.car, nb = c.bodies.length, nl = c.links.length;
+    return i < nb ? c.bodies[i] : i < nb + nl ? c.links[i - nb] : c.linkWheels[i - nb - nl]?.body;
+  }
+  private get bodyCount() {
+    const c = this.car;
+    return c.bodies.length + c.links.length + c.linkWheels.length;
+  }
+
+  /** Before a correction: where the bodies are now (the guess). */
+  correctionBefore() {
+    const n = this.bodyCount;
+    this.snap.length = n * 3;
+    for (let i = 0; i < n; i++) {
+      const b = this.bodyAt(i)!, p = b.getPosition();
+      this.snap[i * 3] = p.x;
+      this.snap[i * 3 + 1] = p.y;
+      this.snap[i * 3 + 2] = b.getAngle();
+    }
+    this.snapOk = n > 0;
+  }
+
+  /** After it: the difference becomes an offset that fades out. A big jump (a teleport, a portal) is shown as it is. */
+  correctionAfter() {
+    if (!this.snapOk) return;
+    this.snapOk = false;
+    const n = this.bodyCount;
+    if (this.snap.length !== n * 3) return;
+    if (this.off.length !== n * 3) this.off = new Array(n * 3).fill(0);
+    const d: number[] = [];
+    for (let i = 0; i < n; i++) {
+      const b = this.bodyAt(i)!, p = b.getPosition();
+      const dx = this.snap[i * 3] - p.x + this.off[i * 3], dy = this.snap[i * 3 + 1] - p.y + this.off[i * 3 + 1];
+      if (dx * dx + dy * dy > CORRECTION_MAX * CORRECTION_MAX) {
+        this.off.fill(0);
+        this.offOn = false;
+        return;
+      }
+      d.push(dx, dy, wrapAngle(this.snap[i * 3 + 2] - b.getAngle() + this.off[i * 3 + 2]));
+    }
+    for (let i = 0; i < d.length; i++) this.off[i] = d[i];
+    this.offOn = true;
+  }
+
+  /** Let the offset fade (per rendered frame). */
+  private fadeCorrection(dt: number) {
+    if (!this.offOn) return;
+    const k = Math.exp(-dt / CORRECTION_TAU);
+    let left = 0;
+    for (let i = 0; i < this.off.length; i++) {
+      this.off[i] *= k;
+      left = Math.max(left, Math.abs(this.off[i]));
+    }
+    if (left < 1e-3) {
+      this.off.fill(0);
+      this.offOn = false;
+    }
+  }
+
+  sync(alpha: number, time: number, dt = 0) {
     const c = this.car;
     const bodies = c.bodies;
+    this.fadeCorrection(dt);
+    const off = this.offOn && this.off.length === this.bodyCount * 3 ? this.off : null;
     for (let i = 0; i < bodies.length; i++) {
       const b = bodies[i];
       const p = c.prev[i] ?? { x: b.getPosition().x, y: b.getPosition().y, a: b.getAngle() };
       const cur = b.getPosition();
-      const x = lerp(p.x, cur.x, alpha), y = lerp(p.y, cur.y, alpha), a = lerpAngle(p.a, b.getAngle(), alpha);
+      let x = lerp(p.x, cur.x, alpha), y = lerp(p.y, cur.y, alpha), a = lerpAngle(p.a, b.getAngle(), alpha);
+      if (off) {
+        x += off[i * 3];
+        y += off[i * 3 + 1];
+        a += off[i * 3 + 2];
+      }
       const target = i === 0 ? this.body : this.wheels[i - 1];
       target.position.set(x, y);
       target.rotation = a;
     }
     if (this.links.length) {
-      const extra = [...c.links, ...c.linkWheels.map((w) => w.body)];
-      for (let i = 0; i < extra.length; i++) {
-        const b = extra[i], cur = b.getPosition();
+      const nl = c.links.length, n = nl + c.linkWheels.length, nb = bodies.length;
+      for (let i = 0; i < n; i++) {
+        const b = i < nl ? c.links[i] : c.linkWheels[i - nl].body, cur = b.getPosition();
         const p = c.prevExtra[i] ?? { x: cur.x, y: cur.y, a: b.getAngle() };
-        this.links[i].position.set(lerp(p.x, cur.x, alpha), lerp(p.y, cur.y, alpha));
-        this.links[i].rotation = lerpAngle(p.a, b.getAngle(), alpha);
+        const j = (nb + i) * 3;
+        this.links[i].position.set(lerp(p.x, cur.x, alpha) + (off ? off[j] : 0), lerp(p.y, cur.y, alpha) + (off ? off[j + 1] : 0));
+        this.links[i].rotation = lerpAngle(p.a, b.getAngle(), alpha) + (off ? off[j + 2] : 0);
       }
     }
     if (this.flail && c.flail) {
@@ -474,7 +552,14 @@ class CarView {
   }
 }
 
+/** Correction smoothing: the offset fades with this time constant (s); jumps longer than this (m) are shown as they are. */
+const CORRECTION_TAU = 0.05;
+const CORRECTION_MAX = 2.5;
+const wrapAngle = (a: number) => a - Math.round(a / (2 * Math.PI)) * 2 * Math.PI;
+
 export class GameView {
+  /** Fade out the jumps online corrections make (?nosmooth turns it off, to compare). */
+  smoothCorrections = true;
   readonly bgLayer = new Container();
   readonly world = new Container();
   readonly hud = new Container();
@@ -1085,6 +1170,15 @@ export class GameView {
   }
 
   /** Rebuild the sprites tied to the game's objects (online rollback replaced them). */
+  /** Online rollback corrected a wrong guess (Lockstep.onCorrection): fade the jump out. */
+  correction(phase: 'before' | 'after') {
+    if (!this.smoothCorrections) return;
+    for (const cv of this.carViews) {
+      if (phase === 'before') cv.correctionBefore();
+      else cv.correctionAfter();
+    }
+  }
+
   rebuild() {
     if (this.game) this.buildRound();
   }
@@ -1336,7 +1430,7 @@ export class GameView {
     this.bgLife?.update(this.time, ps, W, H);
 
     // cars
-    for (const cv of this.carViews) cv.sync(alpha, this.time);
+    for (const cv of this.carViews) cv.sync(alpha, this.time, realDt);
     // dust & boost particles
     for (const c of g.cars) this.carFx(c, simDt);
 

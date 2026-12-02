@@ -98,6 +98,12 @@ export class Lockstep {
   onViewReset?: () => void;
   /** Rollback had to stop (the state could not be copied): show the authoritative game from now on. */
   onFallback?: (game: Game) => void;
+  /**
+   * Rollback: a wrong guess is being corrected. 'before' comes while the shown game still shows the
+   * guess; 'after' once it has re-run to the same tick (or as far as it could): the renderer can
+   * fade the difference out instead of jumping.
+   */
+  onCorrection?: (phase: 'before' | 'after') => void;
   /** Where to report the time spent simulating (the frame profiler), if anywhere. */
   prof: FrameProfiler | null = null;
   /** Per-body hashes of the last few hashed ticks: after a desync, the report shows where the worlds differ. */
@@ -385,8 +391,14 @@ export class Lockstep {
     if (!this.view) return;
     // Behind by a little (the authoritative game stepped first this frame): just step it below.
     // Far behind (a reconnect, a hidden tab): copying is cheaper than re-running.
+    let fixTick = -1;
     if (this.dirty || this.simTick - v.stepCount > MAX_PREDICT) {
       const before = v.stepCount;
+      // What is on screen is about to change (the shown game ran ahead on a guess).
+      if (before > this.simTick && this.onCorrection) {
+        this.onCorrection('before');
+        fixTick = before;
+      }
       this.resync();
       if (!this.view) return;
       if (before > this.simTick) {
@@ -418,7 +430,12 @@ export class Lockstep {
       this.catchingUp = k < this.shownMax;
       this.stepView(k);
       n++;
+      if (fixTick >= 0 && v.stepCount >= fixTick) {
+        this.onCorrection!('after');
+        fixTick = -1;
+      }
     }
+    if (fixTick >= 0) this.onCorrection!('after');
     this.catchingUp = was;
     this.shownMax = Math.max(this.shownMax, v.stepCount);
     this.predicted = Math.max(0, v.stepCount - 1 - this.confirmed[other]);

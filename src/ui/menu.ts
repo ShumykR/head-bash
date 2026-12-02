@@ -146,6 +146,7 @@ export class Menu {
     mk('Звук', [1, 0], audio.muted ? 0 : 1, (v) => (v ? 'увімк' : 'вимк'), (v) => audio.setMuted(!v));
     mk('Музика', [1, 0], music.enabled ? 1 : 0, (v) => (v ? 'увімк' : 'вимк'), (v) => music.setEnabled(!!v));
     mk('Дебаг-кнопки (🐞 📍 📝)', [1, 0], this.settings.debugButtons ? 1 : 0, (v) => (v ? 'показані' : 'сховані'), (v) => { this.settings.debugButtons = !!v; this.settings.debugChosen = true; });
+    mk('Економія батареї (60 fps)', [1, 0], this.settings.fps60 ? 1 : 0, (v) => (v ? 'так' : 'ні'), (v) => (this.settings.fps60 = !!v));
     mk('Анонімна діагностика', [1, 0], this.settings.telemetry ? 1 : 0, (v) => (v ? 'надсилати' : 'ні'), (v) => (this.settings.telemetry = !!v));
     s.appendChild(el('div', 'hint', 'Після матчу гра надсилає технічний звіт: модель пристрою, плавність кадрів, якість мережі. Без імен і Telegram-даних.'));
     s.appendChild(button('◀ назад', '', () => this.showMain(), 'back'));

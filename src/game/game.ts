@@ -323,7 +323,13 @@ export class Game {
     for (const c of this.cars) c.preStep(dt);
     for (const r of this.ragdolls) r.snapshot();
     this.arena.step(dt, this.phase === 'countdown');
-    for (const it of this.items) it.v0 = it.body.getLinearVelocity().clone();
+    for (const it of this.items) {
+      const v = it.body.getLinearVelocity();
+      if (it.v0) {
+        it.v0.x = v.x;
+        it.v0.y = v.y;
+      } else it.v0 = v.clone();
+    }
     this.cars.forEach((c, p) => { this.headV0[p] = c.alive ? c.headBody.getLinearVelocityFromWorldPoint(c.headWorld()) : null; });
     this.world.step(dt, VELOCITY_ITERS, POSITION_ITERS);
     this.processContacts();

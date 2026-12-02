@@ -192,6 +192,31 @@ describe('rollback', () => {
     }
   }, 60000);
 
+  it('announces each correction of a wrong guess before and after it, at the same tick', () => {
+    netsimDefaults.rollback = true;
+    try {
+      const { a, b, run } = setup(0.03, 0.08, 3, 20);
+      run(3, () => !!(a.ls && b.ls));
+      const ls = a.ls!;
+      const calls: [string, number][] = [];
+      ls.onCorrection = (ph) => calls.push([ph, ls.shown.stepCount]);
+      run(10);
+      expect(ls.rollbacks).toBeGreaterThan(0);
+      expect(calls.length).toBeGreaterThan(0);
+      let sameTick = 0;
+      for (let i = 0; i < calls.length; i += 2) {
+        expect(calls[i][0]).toBe('before');
+        expect(calls[i + 1]?.[0]).toBe('after');
+        if (calls[i + 1][1] === calls[i][1]) sameTick++;
+      }
+      // Normally the re-run reaches the tick that was on screen again.
+      expect(sameTick / (calls.length / 2)).toBeGreaterThan(0.8);
+      expect(a.desync || b.desync).toBe(false);
+    } finally {
+      netsimDefaults.rollback = false;
+    }
+  }, 60000);
+
   it('on a calm link the input delay comes down to a couple of ticks', () => {
     const roll = measure(true, 0.02, 0.02, 20);
     expect(roll.a.ls!.delay).toBeLessThanOrEqual(3);

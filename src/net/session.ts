@@ -45,6 +45,8 @@ export interface SessionHooks {
   onViewReset?(game: Game): void;
   /** Rollback stopped: show this (authoritative) game from now on. */
   onFallback?(game: Game): void;
+  /** Rollback is correcting a wrong guess (see Lockstep.onCorrection). */
+  onCorrection?(phase: 'before' | 'after'): void;
 }
 
 export class NetSession {
@@ -133,6 +135,7 @@ export class NetSession {
     }, resume && { inputs: resume.inputs, confirmed: resume.confirmed }, this.rollback ? game : undefined);
     this.ls = ls;
     ls.prof = perf;
+    if (this.hooks.onCorrection) ls.onCorrection = (ph) => this.hooks.onCorrection!(ph);
     ls.onViewReset = () => this.hooks.onViewReset?.(game);
     ls.onFallback = (g) => {
       this.game = g;

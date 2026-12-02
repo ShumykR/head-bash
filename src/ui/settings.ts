@@ -19,6 +19,8 @@ export interface Settings {
   netStats?: boolean;
   /** Send an anonymous diagnostics report after each match (on unless turned off). */
   telemetry: boolean;
+  /** Battery saver: draw at most 60 frames a second (on 90/120 Hz screens). */
+  fps60?: boolean;
   /** The one-time note about diagnostics was shown. */
   telemetryNoticed?: boolean;
 }

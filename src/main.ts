@@ -75,6 +75,7 @@ async function boot() {
 
   const view = new GameView(app, input);
   view.debug = q.has('debug');
+  view.smoothCorrections = !q.has('nosmooth');
   const settings = loadSettings();
   if (tg && !settings.name && tg.name) settings.name = tg.name;
   // Match telemetry (docs/performance-plan.md §4): one anonymous report per match, unless turned off.
@@ -177,6 +178,20 @@ async function boot() {
     if (!p) return 'час кадру: —';
     return `сим ${p.sim} · прогноз ${p.simView} · копія ${p.resync} · рендер ${p.view}+${p.draw} · браузер ${p.gap}`;
   };
+
+  /** Battery saver: at most 60 frames a second (a 120 Hz phone otherwise draws twice as often and heats up). */
+  // Only on fast screens (> 100 Hz): Pixi's limiter rounds frame times down, so a cap on a 60 Hz
+  // screen would drop every other frame. 80 lets every second frame of 120 Hz through (60 fps),
+  // every second of 144 Hz (72).
+  let refreshHz = 60;
+  function applyFpsCap() {
+    app.ticker.maxFPS = (settings.fps60 || q.has('fps60')) && refreshHz > 100 ? 80 : 0;
+  }
+  void measureRefresh().then((hz) => {
+    refreshHz = hz;
+    telemetry.device.hz = hz;
+    applyFpsCap();
+  });
 
   /** Once: tell the player that diagnostics are sent (and where to turn them off). */
   const noticeTelemetry = () => {
@@ -429,6 +444,7 @@ async function boot() {
         return g;
       },
       onViewReset: () => view.rebuild(),
+      onCorrection: (phase) => view.correction(phase),
       onFallback: (g) => {
         telemetry.setGame(g);
         showGame(g);
@@ -547,7 +563,10 @@ async function boot() {
     online: () => onlineUI.showEntry(),
     changeCars: () => menu.showCars(mode, () => menu.showMaps(() => startMatch(), () => menu.showMain())),
     install: null,
-    settingsChanged: () => saveSettings(settings),
+    settingsChanged: () => {
+      saveSettings(settings);
+      applyFpsCap();
+    },
   });
   const onlineUI = new OnlineUI(menu, settings, {
     create: () => openOnline(),
@@ -625,6 +644,7 @@ async function boot() {
   // Frame profiler: our callback runs first, then Pixi draws (LOW priority), then the marker below
   // (UTILITY, after drawing) closes the `draw` section.
   watchLongTasks();
+  applyFpsCap();
   let drawStart = 0;
   app.ticker.add(() => {
     if (drawStart) perf.add('draw', performance.now() - drawStart);
@@ -690,4 +710,19 @@ function viewportSize(): { width: number; height: number } {
   const width = Math.round(vv?.width || window.innerWidth);
   const height = Math.round(vv?.height || window.innerHeight);
   return { width: Math.max(1, width), height: Math.max(1, height) };
+}
+
+/** The screen's refresh rate (Hz), from the median of a few animation frames. */
+function measureRefresh(frames = 40): Promise<number> {
+  return new Promise((done) => {
+    const ts: number[] = [];
+    const tick = (t: number) => {
+      ts.push(t);
+      if (ts.length <= frames) return void requestAnimationFrame(tick);
+      const d = ts.slice(1).map((x, i) => x - ts[i]).sort((a, b) => a - b);
+      const med = d[d.length >> 1];
+      done(med > 0 ? Math.round(1000 / med) : 60);
+    };
+    requestAnimationFrame(tick);
+  });
 }

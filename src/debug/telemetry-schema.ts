@@ -26,6 +26,8 @@ export interface TelemetryDevice {
   /** Screen in CSS pixels and the pixel ratio. */
   screen: [number, number];
   dpr: number;
+  /** Screen refresh rate (Hz, measured). */
+  hz?: number;
   /** WebGL renderer (GPU), where the browser tells it. */
   gpu?: string;
 }
