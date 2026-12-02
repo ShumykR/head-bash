@@ -4,6 +4,7 @@
  * match's log is kept in localStorage so it can still be copied after the match.
  */
 import type { NetSession } from './session';
+import { perf } from '../debug/perf';
 
 export interface NetSample {
   /** Seconds since the match started. */
@@ -39,6 +40,8 @@ export class NetLog {
   private stall0 = 0;
   private rb0 = 0;
   private rt0 = 0;
+  /** The frame profile as it was when the match ended (the profiler moves on to the next game). */
+  private perfDone: ReturnType<typeof perf.report> | null = null;
 
   constructor(private readonly s: NetSession, readonly meta: Record<string, unknown>) {
     const ls = s.ls;
@@ -96,7 +99,13 @@ export class NetLog {
       worstFrameMs: max((x) => x.worst),
       reconnects: s.filter((x, i) => x.status !== 'open' && (i === 0 || s[i - 1].status === 'open')).length,
     };
-    return JSON.stringify({ kind: 'head-bash-net-log', createdAt: new Date().toISOString(), ...this.meta, summary, samples: s });
+    // The frame profile of the same match (where each frame's time went), next to the network samples.
+    return JSON.stringify({ kind: 'head-bash-net-log', createdAt: new Date().toISOString(), ...this.meta, summary, samples: s, perf: this.perfDone ?? perf.report() });
+  }
+
+  /** The match is over: keep its frame profile as it is now. */
+  finish() {
+    if (!this.perfDone) this.perfDone = JSON.parse(JSON.stringify(perf.report()));
   }
 
   /** Keep this log as "the last match" (survives the match's end and a reload). */

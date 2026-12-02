@@ -11,6 +11,7 @@ import { NetClient } from './client';
 import type { ClientOptions, ClientStatus } from './client';
 import { Lockstep } from './lockstep';
 import type { EndReason, MatchConfig, RejectReason, ServerMsg, StartMsg } from './protocol';
+import { perf } from '../debug/perf';
 
 /** Game config for a start message: both clients must build exactly the same Game. */
 export function gameConfigFor(start: StartMsg): GameConfig {
@@ -126,6 +127,7 @@ export class NetSession {
       this.client.send(msg);
     }, resume && { inputs: resume.inputs, confirmed: resume.confirmed }, this.rollback ? game : undefined);
     this.ls = ls;
+    ls.prof = perf;
     ls.onViewReset = () => this.hooks.onViewReset?.(game);
     ls.onFallback = (g) => {
       this.game = g;

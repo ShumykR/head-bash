@@ -1,7 +1,7 @@
 import './net/detmath-install'; // must stay first: online lockstep needs identical Math in every engine
 import { FlightRecorder, buildReport, reportFileName, saveReport } from './debug/report';
 import { openNoteEditor, openBugEditor } from './debug/notes';
-import { Application, TextureSource } from 'pixi.js';
+import { Application, TextureSource, UPDATE_PRIORITY } from 'pixi.js';
 import { Game, GameEvent } from './game/game';
 import { GameView, setOnlineLabels } from './render/view';
 import { InputManager } from './input/input';
@@ -19,6 +19,7 @@ import { serverUrl, buildId } from './net/config';
 import { CODE_RE, bitsOf } from './net/protocol';
 import { OnlineUI, type LobbyBanner } from './ui/lobby';
 import { initTelegram } from './platform/telegram';
+import { perf, watchLongTasks } from './debug/perf';
 
 TextureSource.defaultOptions.scaleMode = 'nearest';
 
@@ -153,10 +154,18 @@ async function boot() {
         ? `очікування ${wait}% · прогноз ${ls.predicted} т · відкатів ${ls.rollbacks - statsRb0}`
         : `очікування ${wait}% · запас ${ls.peerMargin} т`,
       `кадр ${((statsT / statsFrames) * 1000).toFixed(1)} мс · гірший ${Math.round(statsWorst * 1000)}`,
+      perfLine(),
     ].join('\n');
     statsT = statsFrames = statsWorst = 0;
     statsStall0 = ls.stallTime;
     statsRb0 = ls.rollbacks;
+  };
+
+  /** Where the last second's frames went (ms per frame): simulation, guessing, copying, renderer, drawing, the browser. */
+  const perfLine = () => {
+    const p = perf.latest;
+    if (!p) return 'час кадру: —';
+    return `сим ${p.sim} · прогноз ${p.simView} · копія ${p.resync} · рендер ${p.view}+${p.draw} · браузер ${p.gap}`;
   };
 
   const pauseBtn = document.createElement('button');
@@ -280,7 +289,11 @@ async function boot() {
     }
   };
 
-  const newGame = (cfg: ConstructorParameters<typeof Game>[0]) => showGame(new Game(cfg));
+  const newGame = (cfg: ConstructorParameters<typeof Game>[0]) => {
+    netLog?.finish(); // the previous online match keeps its profile
+    perf.reset(); // each match gets its own profile
+    return showGame(new Game(cfg));
+  };
   /** Show a game: sounds, the flight recorder and the renderer follow it. */
   const showGame = (g: Game) => {
     game = g;
@@ -422,6 +435,7 @@ async function boot() {
       },
       onPeer: (st, deadline) => say(st === 'left' ? `Суперник відключився (${Math.max(0, Math.round(((deadline ?? Date.now()) - Date.now()) / 1000))} с на повернення)` : 'Суперник повернувся'),
       onEnd: (winner, scores, reason) => {
+        netLog?.finish();
         netLog?.save();
         const win = winner !== null && winner === s.slot;
         const sc = scores ? ` ${scores[s.slot ?? 0]} : ${scores[1 - (s.slot ?? 0)]}` : '';
@@ -571,7 +585,16 @@ async function boot() {
 
   /** Time of the previous online frame (performance.now), for real elapsed time. */
   let netLastMs = 0;
+  // Frame profiler: our callback runs first, then Pixi draws (LOW priority), then the marker below
+  // (UTILITY, after drawing) closes the `draw` section.
+  watchLongTasks();
+  let drawStart = 0;
+  app.ticker.add(() => {
+    if (drawStart) perf.add('draw', performance.now() - drawStart);
+    drawStart = 0;
+  }, null, UPDATE_PRIORITY.UTILITY);
   app.ticker.add((t) => {
+    perf.frame();
     const vs = viewportSize();
     if (vs.width !== app.screen.width || vs.height !== app.screen.height) fit();
     const dt = Math.min(t.deltaMS / 1000, 0.1);
@@ -594,9 +617,13 @@ async function boot() {
       game.inputs[1] = input.dir(1);
       game.actions[0] = state === 'play' && input.action(0);
       game.actions[1] = state === 'play' && input.action(1);
-      game.frame(dt);
+      const g = game;
+      perf.time('sim', () => g.frame(dt));
     }
+    const vt = performance.now();
     view.render(state === 'paused' || frozen ? 0 : dt);
+    drawStart = performance.now();
+    perf.add('view', drawStart - vt);
     if (state === 'play' && !frozen) {
       audio.setEngines(game.cars.map((c, i) => ({ load: c.engineLoad, throttle: c.input !== 0, alive: c.alive, pitch: i === 0 ? 1 : 1.12 })));
       if (overTimer > 0) {
@@ -612,6 +639,7 @@ async function boot() {
 
   (window as any).__ready = true;
   (window as any).__view = view;
+  (window as any).__perf = perf;
   (window as any).__bugReport = reportBug;
   (window as any).__app = { menu, settings, get state() { return state; } };
 }

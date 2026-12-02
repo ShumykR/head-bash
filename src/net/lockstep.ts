@@ -25,6 +25,7 @@ import { BATCH, BIT_ACTION, HASH_EVERY, MIN_DELAY, dirOfBits } from './protocol'
 import type { ClientMsg, InputChange } from './protocol';
 import { stateHash } from './hash';
 import { Twin, TwinError, isolated, twinForGames } from './twin';
+import type { FrameProfiler } from '../debug/perf';
 
 /** Real-time budget per frame for catching up (after a stall, a reconnect or a hidden tab). */
 const CATCHUP_MS = 10;
@@ -97,6 +98,10 @@ export class Lockstep {
   onViewReset?: () => void;
   /** Rollback had to stop (the state could not be copied): show the authoritative game from now on. */
   onFallback?: (game: Game) => void;
+  /** Where to report the time spent simulating (the frame profiler), if anywhere. */
+  prof: FrameProfiler | null = null;
+  /** Total time spent in `resync` (ms), so the shown game's own stepping can be told apart from it. */
+  private resyncMs = 0;
 
   private view: Game | null = null;
   private twin: Twin | null = null;
@@ -215,14 +220,19 @@ export class Lockstep {
     const target = Math.floor(this.clock);
     // Normally one or two ticks per frame; further behind, catch up within a time budget.
     this.catchingUp = target - this.simTick > this.delay;
-    const until = now() + (this.catchingUp ? CATCHUP_MS : 4);
+    const t0 = now();
+    const until = t0 + (this.catchingUp ? CATCHUP_MS : 4);
     while (this.simTick < target && this.canStep() && (n < 3 || now() < until)) {
       this.step();
       n++;
     }
+    const t1 = now();
+    this.prof?.add('sim', t1 - t0);
     let shownTick = this.simTick;
     if (this.view) {
+      const r0 = this.resyncMs;
       this.advanceView(target);
+      this.prof?.add('simView', Math.max(0, now() - t1 - (this.resyncMs - r0)));
       if (this.view) shownTick = this.view.stepCount;
     }
     this.stalled = shownTick < target && (this.view ? this.viewBlocked : !this.canStep());
@@ -318,6 +328,17 @@ export class Lockstep {
 
   /** Copy the authoritative state into the shown game (a wrong guess, or the shown game fell behind). */
   private resync() {
+    const t0 = now();
+    try {
+      this.copyIn();
+    } finally {
+      const ms = now() - t0;
+      this.resyncMs += ms;
+      this.prof?.add('resync', ms);
+    }
+  }
+
+  private copyIn() {
     const g = this.game, v = this.view!;
     const world = v.world, car0 = v.cars[0], car1 = v.cars[1];
     try {
