@@ -5,16 +5,19 @@
  *   GET /ws/new         → create a room near the caller, connect to it (code comes in `welcome`)
  *   GET /ws/:code       → join an existing room (or open one for a lobby the bot created)
  *   /api/v1/*           → the Telegram bot's API (hub.ts; docs/online-plan.md §3)
+ *   /api/telemetry      → match reports from the game; /api/admin/* reads them (telemetry.ts)
  */
 import { CODE_RE, PROTO, randomCode } from '../../src/net/protocol';
 import { random } from './room';
 
 export { Room } from './room';
 export { Hub } from './hub';
+export { Telemetry } from './telemetry';
 
 export interface Env {
   ROOMS: DurableObjectNamespace;
   HUB: DurableObjectNamespace;
+  TELEMETRY: DurableObjectNamespace;
   /** Public game URL (GitHub Pages), for the links the API returns. */
   GAME_URL: string;
   /** The Telegram bot: numeric id (verifies Mini App players), username and Mini App short name (t.me links). */
@@ -25,6 +28,8 @@ export interface Env {
   STAGING_WS?: string;
   /** Secret: the key the bot sends as `Authorization: Bearer …`. */
   BOT_API_KEY?: string;
+  /** Secret: the key for /api/admin/* (reading telemetry). */
+  ADMIN_KEY?: string;
 }
 
 const json = (body: unknown, status = 200) =>
@@ -48,6 +53,14 @@ export default {
     if (path.startsWith('/api/v1/')) {
       const hub = env.HUB.get(env.HUB.idFromName('hub'), { locationHint: 'eeur' });
       return hub.fetch(req);
+    }
+
+    if (path === '/api/telemetry' || path.startsWith('/api/admin/')) {
+      if (req.method === 'OPTIONS') {
+        return new Response(null, { status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'POST, GET, OPTIONS', 'access-control-allow-headers': 'content-type, authorization', 'access-control-max-age': '86400' } });
+      }
+      const t = env.TELEMETRY.get(env.TELEMETRY.idFromName('telemetry'), { locationHint: 'eeur' });
+      return t.fetch(req);
     }
 
     const ws = /^\/ws\/([A-Za-z0-9]+)$/.exec(path);

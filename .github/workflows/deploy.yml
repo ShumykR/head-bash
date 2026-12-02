@@ -31,6 +31,11 @@ jobs:
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       # The key the Telegram bot uses for /api/v1 (optional; without it the bot API answers 503).
       BOT_API_KEY: ${{ github.ref == 'refs/heads/main' && secrets.BOT_API_KEY || secrets.BOT_API_KEY_STAGING }}
+      # Telemetry (docs/performance-plan.md §4): the key for /api/admin/*, and the e-mail digest (Resend).
+      # One value each for production and staging (optional; without ADMIN_KEY the admin API answers 503).
+      ADMIN_KEY: ${{ secrets.ADMIN_KEY }}
+      RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+      REPORT_EMAIL: ${{ secrets.REPORT_EMAIL }}
     outputs:
       ws: ${{ steps.deploy.outputs.ws }}
     steps:
@@ -64,6 +69,12 @@ jobs:
         run: |
           if [ "$GITHUB_REF" = "refs/heads/main" ]; then ENV_ARGS=""; else ENV_ARGS="--env staging"; fi
           printf '%s' "$BOT_API_KEY" | npx wrangler secret put BOT_API_KEY $ENV_ARGS
+      - name: Telemetry secrets
+        run: |
+          if [ "$GITHUB_REF" = "refs/heads/main" ]; then ENV_ARGS=""; else ENV_ARGS="--env staging"; fi
+          for name in ADMIN_KEY RESEND_API_KEY REPORT_EMAIL; do
+            if [ -n "${!name}" ]; then printf '%s' "${!name}" | npx wrangler secret put "$name" $ENV_ARGS; else echo "No $name: skipped"; fi
+          done
       - name: Smoke test the live server
         run: |
           for i in $(seq 1 20); do curl -sf "${WS/wss:/https:}/health" && break; sleep 3; done
@@ -73,6 +84,15 @@ jobs:
             for i in $(seq 1 30); do [ "$(curl -s -o /dev/null -w '%{http_code}' -H 'authorization: Bearer wrong' "${WS/wss:/https:}/api/v1/events")" = 401 ] && break; sleep 3; done
             node scripts/bot-smoke.mjs "${WS/wss:/https:}"
           else echo "No bot API key for this environment: bot API check skipped"; fi
+          # Telemetry: a bad report is refused (400) by the telemetry object; the admin API wants the key.
+          HTTP="${WS/wss:/https:}"
+          code=$(curl -s -o /dev/null -w '%{http_code}' -X POST --data '{}' "$HTTP/api/telemetry")
+          [ "$code" = 400 ] || { echo "::error::POST /api/telemetry answered $code (want 400)"; exit 1; }
+          if [ -n "$ADMIN_KEY" ]; then
+            for i in $(seq 1 30); do [ "$(curl -s -o /dev/null -w '%{http_code}' -H 'authorization: Bearer wrong' "$HTTP/api/admin/stats")" = 401 ] && break; sleep 3; done
+            curl -sf -H "authorization: Bearer $ADMIN_KEY" "$HTTP/api/admin/stats?since=1d" > /dev/null || { echo "::error::admin API refused the key"; exit 1; }
+            echo "Telemetry admin API OK"
+          fi
         env:
           WS: ${{ steps.deploy.outputs.ws }}
 

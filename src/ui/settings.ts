@@ -17,10 +17,14 @@ export interface Settings {
   debugChosen?: boolean;
   /** The network panel is open in online matches (a tap on the ping badge toggles it). */
   netStats?: boolean;
+  /** Send an anonymous diagnostics report after each match (on unless turned off). */
+  telemetry: boolean;
+  /** The one-time note about diagnostics was shown. */
+  telemetryNoticed?: boolean;
 }
 
 const KEY = 'hba-settings-v1';
-export const DEFAULTS: Settings = { target: 5, roundTime: 30, bot: 'normal', p1: 'sparrow', p2: 'bulldog', map: 'random', randomCars: true, debugButtons: false, name: '' };
+export const DEFAULTS: Settings = { target: 5, roundTime: 30, bot: 'normal', p1: 'sparrow', p2: 'bulldog', map: 'random', randomCars: true, debugButtons: false, name: '', telemetry: true };
 
 export function loadSettings(): Settings {
   try {

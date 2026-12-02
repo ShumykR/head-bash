@@ -36,6 +36,8 @@ export interface SessionHooks {
   onLobby?(l: LobbyState): void;
   onStart?(game: Game, ls: Lockstep): void;
   onEnd?(winner: 0 | 1 | null, scores: [number, number] | null, reason: EndReason): void;
+  /** The players' hashes differ at tick `k`: our per-body hashes there (if still kept), for the report. */
+  onDesync?(k: number, detail: { counters: number; bodies: number[] } | null): void;
   onPeer?(state: 'left' | 'back', deadline?: number): void;
   onStatus?(s: ClientStatus): void;
   onReject?(r: RejectReason): void;
@@ -103,6 +105,9 @@ export class NetSession {
         break;
       case 'peer':
         this.hooks.onPeer?.(m.state, m.deadline);
+        break;
+      case 'desync':
+        this.hooks.onDesync?.(m.k, this.ls?.details.get(m.k) ?? null);
         break;
       case 'end':
         this.ls = null;

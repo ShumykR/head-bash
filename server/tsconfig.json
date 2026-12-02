@@ -12,5 +12,5 @@
     "isolatedModules": true,
     "noEmit": true
   },
-  "include": ["src", "../src/net/protocol.ts"]
+  "include": ["src", "../src/net/protocol.ts", "../src/debug/telemetry-schema.ts"]
 }

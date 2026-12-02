@@ -20,6 +20,7 @@ import { CODE_RE, bitsOf } from './net/protocol';
 import { OnlineUI, type LobbyBanner } from './ui/lobby';
 import { initTelegram } from './platform/telegram';
 import { perf, watchLongTasks } from './debug/perf';
+import { Telemetry } from './debug/telemetry';
 
 TextureSource.defaultOptions.scaleMode = 'nearest';
 
@@ -76,6 +77,13 @@ async function boot() {
   view.debug = q.has('debug');
   const settings = loadSettings();
   if (tg && !settings.name && tg.name) settings.name = tg.name;
+  // Match telemetry (docs/performance-plan.md §4): one anonymous report per match, unless turned off.
+  const telemetry = new Telemetry({ build: buildId(), perf, enabled: () => settings.telemetry !== false, tg: tg?.client });
+  void telemetry.init();
+  window.addEventListener('error', (e) => telemetry.error(`${e.message} @${(e.filename || '').split('/').pop()}:${e.lineno}:${e.colno}`));
+  window.addEventListener('unhandledrejection', (e) => telemetry.error(`unhandled: ${String((e as PromiseRejectionEvent).reason)}`));
+  // Closing the page mid-match: the report is queued now and sent at the next start.
+  window.addEventListener('pagehide', () => telemetry.active && telemetry.finish('aborted', {}, true));
   let state: State = 'menu';
   let mode: Mode = 'pvp';
   let game: Game | null = null;
@@ -128,6 +136,8 @@ async function boot() {
       netLogLs = ls;
       const g = s.game;
       netLog = new NetLog(s, { build: buildId(), slot: s.slot, rollback: ls.rollback, telegram: !!tg, cars: g?.cars.map((c) => c.def.id), map: g?.map.id, ua: navigator.userAgent });
+      const lsNow = ls;
+      telemetry.setNet({ samples: netLog.samples, get rollbacks() { return lsNow.rollbacks; }, get mismatches() { return lsNow.mismatches; }, get delay() { return lsNow.delay; } });
     }
     if (ls && netLog) {
       const n = netLog.samples.length;
@@ -166,6 +176,14 @@ async function boot() {
     const p = perf.latest;
     if (!p) return 'час кадру: —';
     return `сим ${p.sim} · прогноз ${p.simView} · копія ${p.resync} · рендер ${p.view}+${p.draw} · браузер ${p.gap}`;
+  };
+
+  /** Once: tell the player that diagnostics are sent (and where to turn them off). */
+  const noticeTelemetry = () => {
+    if (settings.telemetryNoticed || !settings.telemetry) return;
+    settings.telemetryNoticed = true;
+    saveSettings(settings);
+    setTimeout(() => say('Гра надсилає анонімну діагностику (плавність, мережа). Вимкнути — в «Налаштуваннях»'), 1500);
   };
 
   const pauseBtn = document.createElement('button');
@@ -257,6 +275,8 @@ async function boot() {
   };
 
   const onEvent = (e: GameEvent) => {
+    if (game) telemetry.roundEvent(e, game);
+    if (e.type === 'matchEnd' && !online) telemetry.finish('score');
     if (state === 'menu') return; // attract mode is silent
     if (online?.ls?.catchingUp) return; // re-simulating after a reconnect: no sound burst
     if (tg) {
@@ -309,6 +329,7 @@ async function boot() {
   /** Leave the online room (any local game or the menu ends online play). */
   const leaveOnline = () => {
     if (!online) return;
+    if (telemetry.active) telemetry.finish('aborted');
     const s = online;
     online = null; // first: closing the socket reports 'closed', which must not look like a lost connection
     s.leave();
@@ -321,6 +342,7 @@ async function boot() {
 
   const startDemo = () => {
     leaveOnline();
+    if (telemetry.active) telemetry.finish('aborted'); // left a match for the menu
     const a = CARS[Math.floor(Math.random() * CARS.length)], b = CARS[Math.floor(Math.random() * CARS.length)];
     const g = newGame({ cars: [a, b], maps: MAPS, randomMaps: true, randomCars: true, carPool: CARS, target: 999, roundTime: 40 });
     g.controllers[0] = new Bot('hard', 11);
@@ -342,6 +364,8 @@ async function boot() {
       seed: q.has('seed') ? Number(q.get('seed')) : undefined,
     });
     if (mode === 'bot') g.controllers[1] = new Bot(settings.bot, Date.now() & 0xffff);
+    if (!q.has('bots')) telemetry.begin(g, { mode: mode === 'bot' ? 'bot' : 'pvp', server: serverUrl(q) });
+    noticeTelemetry();
     input.solo = mode === 'bot';
     relayout();
     if (q.has('bots')) {
@@ -389,6 +413,10 @@ async function boot() {
         const me = s.slot ?? 0;
         setOnlineLabels({ me, foe: s.lobby?.players[1 - me]?.name ?? '' });
         const g = newGame(cfg);
+        // Back in the same match after a reconnect: the same report goes on.
+        if (telemetry.active && telemetry.room === s.code) telemetry.setGame(g, 'reconnect');
+        else telemetry.begin(g, { mode: 'online', server: serverUrl(q, staging), room: s.code ?? undefined, slot: me, rollback: s.rollback });
+        noticeTelemetry();
         view.localSlot = me;
         input.solo = true;
         relayout();
@@ -401,7 +429,11 @@ async function boot() {
         return g;
       },
       onViewReset: () => view.rebuild(),
-      onFallback: (g) => showGame(g),
+      onFallback: (g) => {
+        telemetry.setGame(g);
+        showGame(g);
+      },
+      onDesync: (k, detail) => telemetry.event('desync', { k, ...(detail ? { detail } : {}) }),
       onLobby: (l) => {
         if (l.phase !== 'lobby' || s.slot === null) return;
         const me = l.players[s.slot];
@@ -425,7 +457,10 @@ async function boot() {
           u.searchParams.set('room', s.code);
           history.replaceState(null, '', u);
         }
-        if (st === 'reconnecting') say('Зв’язок втрачено, перепідключення…');
+        if (st === 'reconnecting') {
+          say('Зв’язок втрачено, перепідключення…');
+          telemetry.event('reconnect');
+        }
         if (st === 'closed' && online === s) {
           say('З’єднання з сервером закрито');
           leaveOnline();
@@ -437,6 +472,7 @@ async function boot() {
       onEnd: (winner, scores, reason) => {
         netLog?.finish();
         netLog?.save();
+        telemetry.finish(reason, { winner, scores: scores ?? undefined });
         const win = winner !== null && winner === s.slot;
         const sc = scores ? ` ${scores[s.slot ?? 0]} : ${scores[1 - (s.slot ?? 0)]}` : '';
         onlineBanner =
@@ -557,6 +593,7 @@ async function boot() {
   };
   window.addEventListener('pointerdown', () => audio.unlock(), { once: false });
   document.addEventListener('visibilitychange', () => {
+    if (document.hidden) telemetry.event('hidden');
     if (document.hidden && !frozen && !online) pause();
   });
 
@@ -640,6 +677,7 @@ async function boot() {
   (window as any).__ready = true;
   (window as any).__view = view;
   (window as any).__perf = perf;
+  (window as any).__telemetry = telemetry;
   (window as any).__bugReport = reportBug;
   (window as any).__app = { menu, settings, get state() { return state; } };
 }

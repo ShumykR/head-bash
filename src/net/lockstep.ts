@@ -23,7 +23,7 @@ import type { Game } from '../game/game';
 import { STEP_DT } from '../physics/constants';
 import { BATCH, BIT_ACTION, HASH_EVERY, MIN_DELAY, dirOfBits } from './protocol';
 import type { ClientMsg, InputChange } from './protocol';
-import { stateHash } from './hash';
+import { stateHash, stateHashDetail } from './hash';
 import { Twin, TwinError, isolated, twinForGames } from './twin';
 import type { FrameProfiler } from '../debug/perf';
 
@@ -100,6 +100,8 @@ export class Lockstep {
   onFallback?: (game: Game) => void;
   /** Where to report the time spent simulating (the frame profiler), if anywhere. */
   prof: FrameProfiler | null = null;
+  /** Per-body hashes of the last few hashed ticks: after a desync, the report shows where the worlds differ. */
+  readonly details = new Map<number, ReturnType<typeof stateHashDetail>>();
   /** Total time spent in `resync` (ms), so the shown game's own stepping can be told apart from it. */
   private resyncMs = 0;
 
@@ -460,6 +462,8 @@ export class Lockstep {
     if (g.stepCount % HASH_EVERY === 0) {
       const h = stateHash(g);
       this.send({ t: 'hash', k: g.stepCount, h });
+      this.details.set(g.stepCount, stateHashDetail(g));
+      if (this.details.size > 4) this.details.delete(this.details.keys().next().value!);
       // The shown game ran this tick on the same inputs (no wrong guess pending): it must agree.
       const vh = this.viewHashes.get(g.stepCount);
       if (vh !== undefined) {
