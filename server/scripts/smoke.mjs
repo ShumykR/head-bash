@@ -1,8 +1,10 @@
+import { readFileSync } from 'node:fs';
 // End-to-end check of a running room server with two scripted clients:
 // create → join → pick → ready → start → inputs/hashes → result → end, plus a reconnect.
 //   node scripts/smoke.mjs [ws://localhost:8787]
 const base = (process.argv[2] ?? 'ws://localhost:8787').replace(/\/$/, '');
-const PROTO = 1;
+// The protocol version, read from the shared protocol file (so these scripts never drift from it).
+const PROTO = Number(/export const PROTO = (\d+)/.exec(readFileSync(new URL('../../src/net/protocol.ts', import.meta.url), 'utf8'))[1]);
 
 function client(path, name, extra = {}) {
   const ws = new WebSocket(base + path);

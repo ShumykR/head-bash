@@ -1,9 +1,12 @@
+import { readFileSync } from 'node:fs';
 // The Telegram bot's side against a running server, end to end:
 // create a lobby → two players open it → match → result; the bot polls events.
 // Also: wrong key → 401, cancel an unused lobby, unknown lobby → 404.
 //   BOT_API_KEY=… node scripts/bot-smoke.mjs [http://localhost:8787]
 // The API calls go through the documented example client (docs/integration/examples/node), so it is tested too.
 import { HbaClient, HbaError } from '../../docs/integration/examples/node/hba-client.mjs';
+// The protocol version, read from the shared protocol file (so these scripts never drift from it).
+const PROTO = Number(/export const PROTO = (\d+)/.exec(readFileSync(new URL('../../src/net/protocol.ts', import.meta.url), 'utf8'))[1]);
 
 const base = (process.argv[2] ?? 'http://localhost:8787').replace(/\/$/, '');
 const key = process.env.BOT_API_KEY;
@@ -32,8 +35,8 @@ function player(name) {
   return { ws, wait, send, open: new Promise((r) => (ws.onopen = r)) };
 }
 const a = player('A'), b = player('B');
-await a.open; a.send({ t: 'hello', proto: 1, build: 'bot-smoke', name: 'Олег' }); await a.wait('welcome');
-await b.open; b.send({ t: 'hello', proto: 1, build: 'bot-smoke', name: 'Ігор' }); await b.wait('welcome');
+await a.open; a.send({ t: 'hello', proto: PROTO, build: 'bot-smoke', name: 'Олег' }); await a.wait('welcome');
+await b.open; b.send({ t: 'hello', proto: PROTO, build: 'bot-smoke', name: 'Ігор' }); await b.wait('welcome');
 a.send({ t: 'pick', car: 'sparrow' }); b.send({ t: 'pick', car: 'bulldog' });
 await new Promise((r) => setTimeout(r, 300));
 a.send({ t: 'ready', ready: true }); b.send({ t: 'ready', ready: true });
