@@ -18,15 +18,31 @@ export class AudioEngine {
     } catch { /* ignore */ }
   }
 
-  /** Must be called from a user gesture. */
-  unlock() {
-    if (this.ctx) {
-      if (this.ctx.state === 'suspended') this.ctx.resume();
-      return;
-    }
+  /**
+   * Makes the context as soon as the page opens. Browsers keep it suspended until the first
+   * user gesture (autoplay policy) unless they allow sound already (e.g. a site played often):
+   * then the menu music starts right away. Sounds and music scheduled meanwhile simply wait.
+   */
+  init() {
+    if (this.ctx) return;
     const AC = window.AudioContext || (window as any).webkitAudioContext;
     if (!AC) return;
-    this.ctx = new AC();
+    try {
+      this.ctx = new AC();
+    } catch {
+      return;
+    }
+    this.setup();
+  }
+
+  /** Called from user gestures: starts (resumes) the context. */
+  unlock() {
+    if (!this.ctx) this.init();
+    if (this.ctx && this.ctx.state !== 'running') this.ctx.resume().catch(() => { /* not a gesture the browser counts */ });
+  }
+
+  private setup() {
+    if (!this.ctx) return;
     this.master = this.ctx.createGain();
     this.master.gain.value = this.muted ? 0 : 0.7;
     const comp = this.ctx.createDynamicsCompressor();
