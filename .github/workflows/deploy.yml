@@ -110,6 +110,8 @@ jobs:
             curl -sf -H "authorization: Bearer $ADMIN_KEY" "$HTTP/api/admin/stats?since=1d" > /dev/null || { echo "::error::admin API refused the key"; exit 1; }
             echo "Telemetry admin API OK"
           fi
+          # The direct channel's ICE servers: TURN ones when the TURN key is set.
+          node scripts/ice-check.mjs "$WS" ${TURN_KEY_ID:+--want-turn}
         env:
           WS: ${{ steps.deploy.outputs.ws }}
 
