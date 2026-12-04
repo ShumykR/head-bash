@@ -55,7 +55,10 @@ enabled = true
 directory = "../dist"
 
 [env.staging.vars]
-GAME_URL = "https://shumykr.github.io/head-bash/"
+# The bot's "У браузері" link opens the branch's game served right here (not the production one,
+# which may speak an older protocol). The Mini App (t.me/<bot>/arena) is one app for both
+# environments and always opens the production game; `ls_<code>` points it at this server.
+GAME_URL = "https://head-bash-staging.headbash.workers.dev/"
 # Staging lobbies tell the game to use this server (start_param ls_<code>, webUrl ?server=…).
 STAGING_WS = "wss://head-bash-staging.headbash.workers.dev"
 TG_BOT_ID = "8623414083"
