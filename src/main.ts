@@ -655,7 +655,10 @@ async function boot() {
     if (code === 'F8' && game) writeNote();
     if (code === 'Escape' && state === 'play' && !frozen) pause();
   };
-  window.addEventListener('pointerdown', () => audio.unlock(), { once: false });
+  // Sound may start only after a user gesture (autoplay policy). Any touch, click or key anywhere
+  // counts, not only buttons; iOS Safari unlocks on touchend / click, Chrome on pointerdown / keydown.
+  audio.init();
+  for (const ev of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) window.addEventListener(ev, () => audio.unlock(), { capture: true, passive: true });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) telemetry.event('hidden');
     if (document.hidden && !frozen && !online) pause();
