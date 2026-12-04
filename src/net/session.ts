@@ -12,6 +12,8 @@ import type { ClientOptions, ClientStatus } from './client';
 import { Lockstep } from './lockstep';
 import type { EndReason, MatchConfig, RejectReason, ServerMsg, StartMsg } from './protocol';
 import { perf } from '../debug/perf';
+import { PeerLink, webrtcAvailable, type PeerRoute, type PeerState } from './peer';
+import type { SigData } from './protocol';
 
 /** Game config for a start message: both clients must build exactly the same Game. */
 export function gameConfigFor(start: StartMsg): GameConfig {
@@ -47,6 +49,8 @@ export interface SessionHooks {
   onFallback?(game: Game): void;
   /** Rollback is correcting a wrong guess (see Lockstep.onCorrection). */
   onCorrection?(phase: 'before' | 'after'): void;
+  /** The direct channel opened or closed. */
+  onDirect?(state: PeerState, route: PeerRoute | null): void;
 }
 
 export class NetSession {
@@ -59,6 +63,17 @@ export class NetSession {
   rollback = true;
   /** Hashes this client reported, by tick (debugging and the two-browser test). */
   readonly hashes = new Map<number, number>();
+  /** Also send inputs straight to the other player over WebRTC (?nortc turns it off). */
+  direct = webrtcAvailable();
+  /** The direct channel of the current match, if any. */
+  link: PeerLink | null = null;
+  /** Direct channels opened and failed this session (diagnostics). */
+  directOpened = 0;
+  directFailed = 0;
+  private linkGen = 0;
+  /** Setup messages that came while the channel was being made. */
+  private sigQueue: SigData[] = [];
+  private ice: { at: number; servers: RTCIceServer[] } | null = null;
 
   constructor(opts: ClientOptions, private readonly hooks: SessionHooks) {
     this.client = new NetClient(opts);
@@ -76,6 +91,7 @@ export class NetSession {
   config(c: Partial<MatchConfig>) { this.client.send({ t: 'config', config: c }); }
   ready(r = true) { this.client.send({ t: 'ready', ready: r }); }
   leave() {
+    this.closeLink();
     this.client.send({ t: 'leave' });
     this.client.close();
   }
@@ -98,26 +114,89 @@ export class NetSession {
         break;
       case 'start':
         this.begin(m);
+        if (this.slot === 0) void this.openLink(true);
         break;
       case 'resume':
         this.begin(m.start, m);
+        if (this.slot === 0) void this.openLink(true);
+        break;
+      case 'sig':
+        // Player 1 answers player 0's offer (a new offer replaces any older channel).
+        if ('sdp' in m.d && m.d.sdp.type === 'offer' && this.slot === 1) void this.openLink(false, m.d);
+        else if (this.link && this.link.state !== 'closed') void this.link.handle(m.d);
+        else this.sigQueue.push(m.d);
         break;
       case 'in':
         this.ls?.receive(m.p, m.k, m.c, m.w, m.a, m.d);
         break;
       case 'peer':
         this.hooks.onPeer?.(m.state, m.deadline);
+        // They are back (a reload): a fresh direct channel.
+        if (m.state === 'back' && this.slot === 0 && this.ls) void this.openLink(true);
         break;
       case 'desync':
         this.hooks.onDesync?.(m.k, this.ls?.details.get(m.k) ?? null);
         break;
       case 'end':
+        this.closeLink();
         this.ls = null;
         this.hooks.onEnd?.(m.winner, m.scores, m.reason);
         break;
       default:
         break;
     }
+  }
+
+  /** How inputs travel now: 'p2p' / 'turn' over the direct channel (plus the room), or 'ws' (the room only). */
+  get transport(): 'ws' | PeerRoute {
+    return this.link?.state === 'open' ? this.link.route ?? 'p2p' : 'ws';
+  }
+
+  /** ICE servers from the room server (STUN, and TURN when it has a key); reused for an hour. */
+  private async iceServers(): Promise<RTCIceServer[]> {
+    if (this.ice && Date.now() - this.ice.at < 3600000) return this.ice.servers;
+    const fallback: RTCIceServer[] = [{ urls: 'stun:stun.cloudflare.com:3478' }];
+    try {
+      const url = this.client.server.replace(/^ws(s?):/, 'http$1:').replace(/\/+$/, '') + '/api/ice';
+      const res = await fetch(url, { method: 'POST', headers: { 'content-type': 'text/plain' }, body: JSON.stringify({ code: this.code, token: this.client.seatToken }) });
+      if (!res.ok) return fallback;
+      const body = (await res.json()) as { iceServers?: RTCIceServer[] };
+      const servers = Array.isArray(body.iceServers) && body.iceServers.length ? body.iceServers : fallback;
+      this.ice = { at: Date.now(), servers };
+      return servers;
+    } catch {
+      return fallback;
+    }
+  }
+
+  /** Make a new direct channel (player 0 offers; player 1 answers `offer`). */
+  private async openLink(initiator: boolean, offer?: SigData) {
+    if (!this.direct) return;
+    this.closeLink();
+    const gen = this.linkGen;
+    if (offer) this.sigQueue = [offer];
+    const servers = await this.iceServers();
+    if (gen !== this.linkGen || !this.ls) return;
+    const link: PeerLink = new PeerLink({
+      initiator,
+      iceServers: servers,
+      signal: (d) => this.client.send({ t: 'sig', d }),
+      onMessage: (m) => this.ls?.receiveDirect(m),
+      onState: (st) => {
+        if (st === 'open') this.directOpened++;
+        else if (link.received === 0) this.directFailed++;
+        this.hooks.onDirect?.(st, link.route);
+      },
+    });
+    this.link = link;
+    for (const d of this.sigQueue.splice(0)) await link.handle(d);
+  }
+
+  private closeLink() {
+    this.linkGen++;
+    this.sigQueue = [];
+    this.link?.close();
+    this.link = null;
   }
 
   private begin(start: StartMsg, resume?: Extract<ServerMsg, { t: 'resume' }>) {
@@ -135,6 +214,7 @@ export class NetSession {
     }, resume && { inputs: resume.inputs, confirmed: resume.confirmed }, this.rollback ? game : undefined);
     this.ls = ls;
     ls.prof = perf;
+    if (this.direct) ls.sendDirect = (m) => this.link?.send(m);
     if (this.hooks.onCorrection) ls.onCorrection = (ph) => this.hooks.onCorrection!(ph);
     ls.onViewReset = () => this.hooks.onViewReset?.(game);
     ls.onFallback = (g) => {

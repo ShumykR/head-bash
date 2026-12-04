@@ -36,6 +36,9 @@ jobs:
       ADMIN_KEY: ${{ secrets.ADMIN_KEY }}
       RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
       REPORT_EMAIL: ${{ secrets.REPORT_EMAIL }}
+      # Cloudflare Realtime TURN key for the players' direct channel (optional; without it STUN only).
+      TURN_KEY_ID: ${{ secrets.TURN_KEY_ID }}
+      TURN_KEY_API_TOKEN: ${{ secrets.TURN_KEY_API_TOKEN }}
     outputs:
       ws: ${{ steps.deploy.outputs.ws }}
     steps:
@@ -44,8 +47,22 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: server/package-lock.json
+          cache-dependency-path: |
+            package-lock.json
+            server/package-lock.json
       - run: npm ci
+      # Staging serves the branch's game too (wrangler.toml [env.staging.assets] → ../dist).
+      - name: Build the game for staging
+        if: github.ref != 'refs/heads/main'
+        working-directory: .
+        run: |
+          git fetch --unshallow --quiet || true
+          npm ci
+          npm run build
+        env:
+          VITE_SERVER_URL: wss://head-bash-staging.headbash.workers.dev
+          # Full debug setup: debug buttons, stats panel, physics wireframe, event log (src/debug/staging.ts).
+          VITE_STAGING: '1'
       - name: Check secrets
         run: |
           test -n "$CLOUDFLARE_API_TOKEN" || { echo "::error::Secret CLOUDFLARE_API_TOKEN is missing"; exit 1; }
@@ -69,10 +86,10 @@ jobs:
         run: |
           if [ "$GITHUB_REF" = "refs/heads/main" ]; then ENV_ARGS=""; else ENV_ARGS="--env staging"; fi
           printf '%s' "$BOT_API_KEY" | npx wrangler secret put BOT_API_KEY $ENV_ARGS
-      - name: Telemetry secrets
+      - name: Telemetry and TURN secrets
         run: |
           if [ "$GITHUB_REF" = "refs/heads/main" ]; then ENV_ARGS=""; else ENV_ARGS="--env staging"; fi
-          for name in ADMIN_KEY RESEND_API_KEY REPORT_EMAIL; do
+          for name in ADMIN_KEY RESEND_API_KEY REPORT_EMAIL TURN_KEY_ID TURN_KEY_API_TOKEN; do
             if [ -n "${!name}" ]; then printf '%s' "${!name}" | npx wrangler secret put "$name" $ENV_ARGS; else echo "No $name: skipped"; fi
           done
       - name: Smoke test the live server
@@ -93,6 +110,8 @@ jobs:
             curl -sf -H "authorization: Bearer $ADMIN_KEY" "$HTTP/api/admin/stats?since=1d" > /dev/null || { echo "::error::admin API refused the key"; exit 1; }
             echo "Telemetry admin API OK"
           fi
+          # The direct channel's ICE servers: TURN ones when the TURN key is set.
+          node scripts/ice-check.mjs "$WS" ${TURN_KEY_ID:+--want-turn}
         env:
           WS: ${{ steps.deploy.outputs.ws }}
 

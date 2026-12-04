@@ -21,6 +21,7 @@ import { OnlineUI, type LobbyBanner } from './ui/lobby';
 import { initTelegram } from './platform/telegram';
 import { perf, watchLongTasks } from './debug/perf';
 import { Telemetry } from './debug/telemetry';
+import { STAGING, StagingUI } from './debug/staging';
 
 TextureSource.defaultOptions.scaleMode = 'nearest';
 
@@ -74,15 +75,28 @@ async function boot() {
   const coarse = matchMedia('(pointer: coarse)').matches;
 
   const view = new GameView(app, input);
-  view.debug = q.has('debug');
+  view.debug = q.has('debug') || STAGING;
   view.smoothCorrections = !q.has('nosmooth');
   const settings = loadSettings();
   if (tg && !settings.name && tg.name) settings.name = tg.name;
   // Match telemetry (docs/performance-plan.md §4): one anonymous report per match, unless turned off.
-  const telemetry = new Telemetry({ build: buildId(), perf, enabled: () => settings.telemetry !== false, tg: tg?.client });
+  /** Staging: an on-screen event log (no-op elsewhere). */
+  let dlog: (msg: string) => void = () => {};
+  const telemetry = new Telemetry({
+    build: buildId(), perf, enabled: () => settings.telemetry !== false, tg: tg?.client,
+    onSend: (st, n) => dlog(st >= 200 && st < 300 ? `телеметрія: звіт прийнято (${st})` : `телеметрія: ${st || 'немає мережі'}, у черзі ${n}`),
+  });
   void telemetry.init();
-  window.addEventListener('error', (e) => telemetry.error(`${e.message} @${(e.filename || '').split('/').pop()}:${e.lineno}:${e.colno}`));
-  window.addEventListener('unhandledrejection', (e) => telemetry.error(`unhandled: ${String((e as PromiseRejectionEvent).reason)}`));
+  window.addEventListener('error', (e) => {
+    const msg = `${e.message} @${(e.filename || '').split('/').pop()}:${e.lineno}:${e.colno}`;
+    telemetry.error(msg);
+    dlog(`ПОМИЛКА ${msg}`);
+  });
+  window.addEventListener('unhandledrejection', (e) => {
+    const msg = `unhandled: ${String((e as PromiseRejectionEvent).reason)}`;
+    telemetry.error(msg);
+    dlog(`ПОМИЛКА ${msg}`);
+  });
   // Closing the page mid-match: the report is queued now and sent at the next start.
   window.addEventListener('pagehide', () => telemetry.active && telemetry.finish('aborted', {}, true));
   let state: State = 'menu';
@@ -138,7 +152,13 @@ async function boot() {
       const g = s.game;
       netLog = new NetLog(s, { build: buildId(), slot: s.slot, rollback: ls.rollback, telegram: !!tg, cars: g?.cars.map((c) => c.def.id), map: g?.map.id, ua: navigator.userAgent });
       const lsNow = ls;
-      telemetry.setNet({ samples: netLog.samples, get rollbacks() { return lsNow.rollbacks; }, get mismatches() { return lsNow.mismatches; }, get delay() { return lsNow.delay; } });
+      telemetry.setNet({
+        samples: netLog.samples,
+        get rollbacks() { return lsNow.rollbacks; }, get mismatches() { return lsNow.mismatches; }, get delay() { return lsNow.delay; },
+        // The room closes the direct channel at the match end, before the report is made: take the route the last sample saw.
+        get transport() { return s.transport !== 'ws' ? s.transport : (netLog?.samples.at(-1)?.via ?? 'ws'); }, get directOpened() { return s.directOpened; }, get directFailed() { return s.directFailed; },
+        get directIn() { return lsNow.directIn; }, get directFirst() { return lsNow.directFirst; },
+      });
     }
     if (ls && netLog) {
       const n = netLog.samples.length;
@@ -146,9 +166,25 @@ async function boot() {
       // Kept now and then, so a closed app still leaves the log behind.
       if (netLog.samples.length !== n && netLog.samples.length % 10 === 0) netLog.save();
     }
-    const on = !!ls && state === 'play' && !!settings.netStats;
+    const on = (!!ls || (STAGING && !!game)) && state === 'play' && !!settings.netStats;
     netStats.classList.toggle('on', on);
-    if (!on || !s || !ls) return;
+    netCopy.style.display = ls ? '' : 'none';
+    if (!on) return;
+    if (!s || !ls) {
+      // Staging, offline: frame times only.
+      statsT += dt;
+      statsFrames++;
+      statsWorst = Math.max(statsWorst, dt);
+      if (statsT < 0.5) return;
+      const sum = perf.summary();
+      netStatsText.textContent = [
+        `кадр ${((statsT / statsFrames) * 1000).toFixed(1)} мс · гірший ${Math.round(statsWorst * 1000)} · ${Math.round(statsFrames / statsT)} fps`,
+        `матч: p50 ${sum.p50} · p95 ${sum.p95} · p99 ${sum.p99} мс · довгих задач ${sum.longTasks}`,
+        perfLine(),
+      ].join('\n');
+      statsT = statsFrames = statsWorst = 0;
+      return;
+    }
     statsT += dt;
     statsFrames++;
     statsWorst = Math.max(statsWorst, dt);
@@ -165,6 +201,7 @@ async function boot() {
         ? `очікування ${wait}% · прогноз ${ls.predicted} т · відкатів ${ls.rollbacks - statsRb0}`
         : `очікування ${wait}% · запас ${ls.peerMargin} т`,
       `кадр ${((statsT / statsFrames) * 1000).toFixed(1)} мс · гірший ${Math.round(statsWorst * 1000)}`,
+      `канал: ${s.transport === 'ws' ? 'сервер' : s.transport === 'turn' ? 'напряму через ретранслятор + сервер' : 'напряму + сервер'}${netLog?.samples.at(-1)?.direct !== undefined ? ` · першими напряму ${netLog!.samples.at(-1)!.direct}%` : ''}`,
       perfLine(),
     ].join('\n');
     statsT = statsFrames = statsWorst = 0;
@@ -447,9 +484,14 @@ async function boot() {
       onCorrection: (phase) => view.correction(phase),
       onFallback: (g) => {
         telemetry.setGame(g);
+        dlog('відкат вимкнено: показуємо підтверджену гру');
         showGame(g);
       },
-      onDesync: (k, detail) => telemetry.event('desync', { k, ...(detail ? { detail } : {}) }),
+      onDesync: (k, detail) => {
+        telemetry.event('desync', { k, ...(detail ? { detail } : {}) });
+        dlog(`РОЗСИНХРОН на тіку ${k}`);
+      },
+      onDirect: (st, route) => dlog(st === 'open' ? `прямий канал відкрито (${route ?? '…'})` : 'прямий канал закрито'),
       onLobby: (l) => {
         if (l.phase !== 'lobby' || s.slot === null) return;
         const me = l.players[s.slot];
@@ -473,6 +515,7 @@ async function boot() {
           u.searchParams.set('room', s.code);
           history.replaceState(null, '', u);
         }
+        dlog(`сервер: ${st}`);
         if (st === 'reconnecting') {
           say('Зв’язок втрачено, перепідключення…');
           telemetry.event('reconnect');
@@ -484,7 +527,7 @@ async function boot() {
           onlineUI.showEntry();
         }
       },
-      onPeer: (st, deadline) => say(st === 'left' ? `Суперник відключився (${Math.max(0, Math.round(((deadline ?? Date.now()) - Date.now()) / 1000))} с на повернення)` : 'Суперник повернувся'),
+      onPeer: (st, deadline) => (dlog(`суперник: ${st}`), say(st === 'left' ? `Суперник відключився (${Math.max(0, Math.round(((deadline ?? Date.now()) - Date.now()) / 1000))} с на повернення)` : 'Суперник повернувся')),
       onEnd: (winner, scores, reason) => {
         netLog?.finish();
         netLog?.save();
@@ -512,6 +555,8 @@ async function boot() {
     });
     // Rollback is on; ?lockstep plays the plain lockstep way (to compare).
     s.rollback = !q.has('lockstep');
+    // The direct (WebRTC) channel next to the room's relay; ?nortc turns it off (to compare).
+    if (q.has('nortc')) s.direct = false;
     online = s;
     (window as any).__online = s;
     onlineUI.showConnecting();
@@ -677,6 +722,7 @@ async function boot() {
       const g = game;
       perf.time('sim', () => g.frame(dt));
     }
+    if (STAGING && !online) updateNetStats(dt);
     const vt = performance.now();
     view.render(state === 'paused' || frozen ? 0 : dt);
     drawStart = performance.now();
@@ -693,6 +739,18 @@ async function boot() {
       }
     }
   });
+
+  if (STAGING) {
+    const ui = new StagingUI(document.getElementById('ui')!, buildId(), [
+      { label: 'кнопки', get: () => settings.debugButtons, set: (on) => { settings.debugButtons = on; settings.debugChosen = true; saveSettings(settings); setState(state); } },
+      { label: 'панель', get: () => !!settings.netStats, set: (on) => { settings.netStats = on; saveSettings(settings); } },
+      { label: 'каркас', get: () => view.debug, set: (on) => (view.debug = on) },
+      { label: 'згладж.', get: () => view.smoothCorrections, set: (on) => (view.smoothCorrections = on) },
+    ]);
+    dlog = (m) => ui.say(m);
+    dlog(`збірка ${buildId()} · сервер ${serverUrl(q)} · WebRTC ${typeof RTCPeerConnection !== 'undefined' ? 'є' : 'немає'}`);
+    void measureRefresh(20).then((hz) => dlog(`екран ~${hz} Гц · DPR ${devicePixelRatio} · ${navigator.hardwareConcurrency ?? '?'} ядер`));
+  }
 
   (window as any).__ready = true;
   (window as any).__view = view;

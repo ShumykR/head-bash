@@ -48,6 +48,12 @@ name = "head-bash-staging"
 [env.staging.observability]
 enabled = true
 
+# Staging also serves the game itself, built from the same branch (CI builds it into ../dist
+# before deploying): https://head-bash-staging.headbash.workers.dev/ plays the branch's code
+# against the branch's server. Requests that match no file (/health, /ws/*, /api/*) reach the Worker.
+[env.staging.assets]
+directory = "../dist"
+
 [env.staging.vars]
 GAME_URL = "https://shumykr.github.io/head-bash/"
 # Staging lobbies tell the game to use this server (start_param ls_<code>, webUrl ?server=…).

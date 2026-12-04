@@ -54,6 +54,13 @@ const [h, g] = [await state(host), await state(guest)];
 let same = 0, diff = 0;
 for (const k of Object.keys(h.hashes)) if (k in g.hashes) (h.hashes[k] === g.hashes[k] ? same++ : diff++);
 console.log(`ticks host=${h.tick} guest=${g.tick}; hashes compared=${same + diff} identical=${same} different=${diff}`);
+// The direct (WebRTC) channel: open, and carrying input next to the room's relay (?nortc=1 → skipped).
+const direct = (p) => p.evaluate(() => { const s = window.__online; return { via: s?.transport, dIn: s?.ls?.directIn ?? 0, dFirst: s?.ls?.directFirst ?? 0 }; });
+const wantDirect = !process.argv.includes('--nortc');
+const [dh, dg] = [await direct(host), await direct(guest)];
+console.log(`direct channel: host ${dh.via} (${dh.dIn} in, ${dh.dFirst} first), guest ${dg.via} (${dg.dIn} in, ${dg.dFirst} first)`);
+// Packets come only when inputs change, so a slow CI runner sees ~100 in 20 s (a fast machine 300+): just ask for a working channel.
+const directOk = !wantDirect || (dh.via === 'p2p' && dg.via === 'p2p' && dh.dIn > 30 && dg.dIn > 30);
 // The guest reloads the tab mid-match: it gets its seat back (token in sessionStorage),
 // re-simulates the match from the room's input log, and stays in lockstep.
 const preTick = g.tick;
@@ -64,6 +71,9 @@ const [h2, g2] = [await state(host), await state(guest)];
 let same2 = 0, diff2 = 0;
 for (const k of Object.keys(g2.hashes)) if (k in h2.hashes) (h2.hashes[k] === g2.hashes[k] ? same2++ : diff2++);
 console.log(`after guest reload: ticks host=${h2.tick} guest=${g2.tick}; hashes compared=${same2 + diff2} identical=${same2} different=${diff2}`);
+// After the reload a new direct channel is made (player 0 offers again when the guest is back).
+const reopened = !wantDirect || await until(async () => { const d = await direct(guest); return d.via === 'p2p' && d.dIn > 30; }, 15000, 'direct channel after reload').then(() => true, () => false);
+console.log('direct channel after reload:', JSON.stringify(await direct(guest)));
 const badge = await guest.evaluate(() => document.querySelector('.net-badge')?.textContent);
 console.log('guest net badge:', badge);
 
@@ -74,7 +84,7 @@ if (shots) {
 await browser.close();
 stop();
 
-const ok = diff === 0 && same >= 5 && Math.abs(moved) > 1 && diff2 === 0 && same2 >= 3 && errors.length === 0;
+const ok = diff === 0 && same >= 5 && Math.abs(moved) > 1 && diff2 === 0 && same2 >= 3 && errors.length === 0 && directOk && reopened;
 if (errors.length) console.log('console errors:\n' + errors.join('\n'));
 console.log(ok ? 'OK: two browsers in lockstep' : 'FAILED');
 process.exit(ok ? 0 : 1);

@@ -5,6 +5,7 @@
  *   GET /ws/new         → create a room near the caller, connect to it (code comes in `welcome`)
  *   GET /ws/:code       → join an existing room (or open one for a lobby the bot created)
  *   /api/v1/*           → the Telegram bot's API (hub.ts; docs/online-plan.md §3)
+ *   POST /api/ice       → ICE servers (STUN, TURN) for a seated player's direct channel ({ code, token })
  *   /api/telemetry      → match reports from the game; /api/admin/* reads them (telemetry.ts)
  */
 import { CODE_RE, PROTO, randomCode } from '../../src/net/protocol';
@@ -30,6 +31,9 @@ export interface Env {
   BOT_API_KEY?: string;
   /** Secret: the key for /api/admin/* (reading telemetry). */
   ADMIN_KEY?: string;
+  /** Secrets: a Cloudflare Realtime TURN key (id and API token) for the players' direct channel. */
+  TURN_KEY_ID?: string;
+  TURN_KEY_API_TOKEN?: string;
 }
 
 const json = (body: unknown, status = 200) =>
@@ -53,6 +57,22 @@ export default {
     if (path.startsWith('/api/v1/')) {
       const hub = env.HUB.get(env.HUB.idFromName('hub'), { locationHint: 'eeur' });
       return hub.fetch(req);
+    }
+
+    if (path === '/api/ice') {
+      const cors = { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-allow-headers': 'content-type' };
+      if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
+      if (req.method !== 'POST') return json({ error: { code: 'method', message: 'POST only' } }, 405);
+      let body: { code?: unknown; token?: unknown };
+      try {
+        body = JSON.parse(await req.text());
+      } catch {
+        return json({ error: { code: 'bad_json', message: 'Not JSON' } }, 400);
+      }
+      const code = typeof body.code === 'string' ? body.code.toUpperCase() : '';
+      if (!CODE_RE.test(code) || typeof body.token !== 'string' || body.token.length > 64) return json({ error: { code: 'bad_request', message: 'code and token' } }, 400);
+      const stub = env.ROOMS.get(env.ROOMS.idFromName(code));
+      return stub.fetch(new Request(new URL('/internal/ice', req.url), { method: 'POST', body: JSON.stringify({ token: body.token }) }));
     }
 
     if (path === '/api/telemetry' || path.startsWith('/api/admin/')) {

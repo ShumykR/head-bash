@@ -12,9 +12,13 @@
  * ticks (`in.k`) even when its input does not change; changes ride along in
  * `in.c`.
  *
+ * Direct channel (PROTO 2): during a match the two clients also send their inputs straight to each
+ * other over WebRTC (see src/net/peer.ts); the room relays the connection setup (`sig`) and still
+ * relays every input, so the direct channel only ever makes inputs arrive sooner.
+ *
  * Bump PROTO on any incompatible change: the room rejects mismatched clients.
  */
-export const PROTO = 1;
+export const PROTO = 2;
 
 /** Input bits for one tick. */
 export const BIT_LEFT = 1, BIT_RIGHT = 2, BIT_ACTION = 4;
@@ -75,7 +79,17 @@ export type ClientMsg =
   /** Leave the room (in a match: concede). */
   | { t: 'leave' }
   /** `rtt`: the client's latest measured round trip (ms), used to pick the input delay. */
-  | { t: 'ping'; ts: number; rtt?: number };
+  | { t: 'ping'; ts: number; rtt?: number }
+  /** WebRTC setup for the direct channel, passed to the other player as is. */
+  | { t: 'sig'; d: SigData };
+
+/** WebRTC signalling: a session description or an ICE candidate. */
+export type SigData =
+  | { sdp: { type: 'offer' | 'answer'; sdp: string } }
+  | { ice: { candidate: string; sdpMid?: string | null; sdpMLineIndex?: number | null; usernameFragment?: string | null } };
+
+/** Longest message the room accepts (an SDP offer is the largest). */
+export const MAX_MSG = 12000;
 
 // ---- server → client ----
 
@@ -105,6 +119,8 @@ export type ServerMsg =
   | { t: 'resume'; start: StartMsg; inputs: [p: 0 | 1, k: number, b: number][]; confirmed: [number, number] }
   /** `peer`: the other player's last reported round trip (ms). */
   | { t: 'pong'; ts: number; peer?: number }
+  /** The other player's WebRTC setup message (see `sig` above). */
+  | { t: 'sig'; d: SigData }
   | { t: 'reject'; reason: RejectReason };
 
 export function bitsOf(left: boolean, right: boolean, action: boolean): number {
@@ -130,7 +146,7 @@ export function delayFor(rttMs: number): number {
 
 /** Parse and minimally validate a client message (the room never trusts shapes blindly). */
 export function parseClientMsg(raw: string): ClientMsg | null {
-  if (raw.length > 4096) return null;
+  if (raw.length > MAX_MSG) return null;
   let m: unknown;
   try {
     m = JSON.parse(raw);
@@ -141,7 +157,11 @@ export function parseClientMsg(raw: string): ClientMsg | null {
   const o = m as Record<string, unknown>;
   const int = (v: unknown) => typeof v === 'number' && Number.isInteger(v) && v >= 0;
   const str = (v: unknown, max = 64) => typeof v === 'string' && v.length <= max;
+  // Only setup messages may be long.
+  if (raw.length > 4096 && o.t !== 'sig') return null;
   switch (o.t) {
+    case 'sig':
+      return validSig(o.d) ? (o as ClientMsg) : null;
     case 'hello':
       return int(o.proto) && str(o.build) && str(o.name, 32) && (o.token === undefined || str(o.token)) && (o.auth === undefined || str(o.auth, 2048)) ? (o as ClientMsg) : null;
     case 'pick':
@@ -163,4 +183,21 @@ export function parseClientMsg(raw: string): ClientMsg | null {
     default:
       return null;
   }
+}
+
+/** A well-formed WebRTC setup message (shape and sizes only). */
+export function validSig(d: unknown): d is SigData {
+  if (!d || typeof d !== 'object') return false;
+  const o = d as Record<string, any>;
+  if (o.sdp !== undefined) {
+    return Object.keys(o).length === 1 && !!o.sdp && (o.sdp.type === 'offer' || o.sdp.type === 'answer') && typeof o.sdp.sdp === 'string' && o.sdp.sdp.length <= 10000;
+  }
+  if (o.ice !== undefined) {
+    const c = o.ice;
+    return Object.keys(o).length === 1 && !!c && typeof c.candidate === 'string' && c.candidate.length <= 1000
+      && (c.sdpMid == null || (typeof c.sdpMid === 'string' && c.sdpMid.length <= 64))
+      && (c.sdpMLineIndex == null || Number.isInteger(c.sdpMLineIndex))
+      && (c.usernameFragment == null || (typeof c.usernameFragment === 'string' && c.usernameFragment.length <= 256));
+  }
+  return false;
 }

@@ -82,6 +82,15 @@ describe('telemetry server', () => {
     expect(t.list(new URLSearchParams(`since=${now}`))).toHaveLength(2);
   });
 
+  it('adds columns that a table made by an older version lacks', async () => {
+    const sql = memSql();
+    sql.exec('CREATE TABLE reports (id TEXT PRIMARY KEY, at INTEGER NOT NULL, build TEXT, raw TEXT)');
+    const t = new TelemetryCore({ sql, now: () => now, rand: () => 1 });
+    const r = report({ net: { samples: [], transport: 'p2p', directIn: 100, directFirst: 80 } });
+    await t.ingest(body(r));
+    expect(t.list(new URLSearchParams('transport=p2p'))[0]).toMatchObject({ id: r.id, transport: 'p2p', direct_pct: 80 });
+  });
+
   it('forgets raw reports after 90 days and rows after a year', async () => {
     const t = core();
     const r = report();

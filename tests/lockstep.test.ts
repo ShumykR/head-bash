@@ -217,6 +217,42 @@ describe('rollback', () => {
     }
   }, 60000);
 
+  it('a direct lossy channel next to the room: inputs mostly arrive that way, nothing desyncs', () => {
+    netsimDefaults.rollback = true;
+    try {
+      const run30 = (direct: boolean) => {
+        // The room's link is slow and spiky (TCP over mobile); the direct one is quicker but loses 15 %.
+        const { a, b, run } = setup(0.09, 0.12, 4, 20);
+        if (direct) {
+          a.direct = { peer: b, latency: 0.03, jitter: 0.03, loss: 0.15 };
+          b.direct = { peer: a, latency: 0.03, jitter: 0.03, loss: 0.15 };
+        }
+        run(3, () => !!(a.ls && b.ls));
+        let stalled = 0, frames = 0, guess = 0;
+        for (let i = 0; i < 60 * 30; i++) {
+          run(1 / 60);
+          if (!a.ls) break;
+          frames++;
+          if (a.ls.stalled) stalled++;
+          guess += a.ls.predicted;
+        }
+        expect(a.desync || b.desync).toBe(false);
+        expect(expectSameHashes(a, b)).toBeGreaterThan(20);
+        expect(a.ls!.mismatches).toBe(0);
+        return { a, stalled: stalled / frames, guess: guess / frames };
+      };
+      const ws = run30(false), dc = run30(true);
+      expect(dc.a.ls!.directIn).toBeGreaterThan(1000);
+      // Most of the other player's input now comes first by the direct channel...
+      expect(dc.a.ls!.directFirst / dc.a.ls!.directIn).toBeGreaterThan(0.5);
+      // ...so the shown game guesses less far ahead and waits no more.
+      expect(dc.guess).toBeLessThan(ws.guess);
+      expect(dc.stalled).toBeLessThanOrEqual(ws.stalled + 0.01);
+    } finally {
+      netsimDefaults.rollback = false;
+    }
+  }, 90000);
+
   it('on a calm link the input delay comes down to a couple of ticks', () => {
     const roll = measure(true, 0.02, 0.02, 20);
     expect(roll.a.ls!.delay).toBeLessThanOrEqual(3);

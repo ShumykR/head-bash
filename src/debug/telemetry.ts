@@ -39,6 +39,11 @@ interface NetSource {
   rollbacks?: number;
   mismatches?: number;
   delay?: number;
+  transport?: string;
+  directOpened?: number;
+  directFailed?: number;
+  directIn?: number;
+  directFirst?: number;
 }
 
 export interface TelemetryDeps {
@@ -51,6 +56,8 @@ export interface TelemetryDeps {
   post?: (url: string, body: string) => Promise<number>;
   storage?: Pick<Storage, 'getItem' | 'setItem'> | null;
   now?: () => number;
+  /** Each send attempt: the HTTP status (0 = no network), for the staging log. */
+  onSend?: (status: number, queued: number) => void;
 }
 
 /** The report endpoint of a room server (ws[s]://host → http[s]://host/api/telemetry). */
@@ -178,6 +185,8 @@ export class Telemetry {
         ...(this.net.rollbacks !== undefined ? { rollbacks: this.net.rollbacks } : {}),
         ...(this.net.mismatches !== undefined ? { mismatches: this.net.mismatches } : {}),
         ...(this.net.delay !== undefined ? { delay: this.net.delay } : {}),
+        ...(this.net.transport !== undefined ? { transport: this.net.transport } : {}),
+        ...(this.net.directOpened !== undefined ? { directOpened: this.net.directOpened, directFailed: this.net.directFailed, directIn: this.net.directIn, directFirst: this.net.directFirst } : {}),
       };
     }
     this.net = null;
@@ -203,6 +212,7 @@ export class Telemetry {
         } catch {
           status = 0;
         }
+        this.deps.onSend?.(status, q.length);
         // Taken (2xx) or refused as bad (4xx except rate limiting): done with it. Otherwise later.
         if (!(status >= 200 && status < 300) && !(status >= 400 && status < 500 && status !== 429)) return;
         const rest = this.queue();
