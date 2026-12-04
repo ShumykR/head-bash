@@ -155,7 +155,8 @@ async function boot() {
       telemetry.setNet({
         samples: netLog.samples,
         get rollbacks() { return lsNow.rollbacks; }, get mismatches() { return lsNow.mismatches; }, get delay() { return lsNow.delay; },
-        get transport() { return s.transport; }, get directOpened() { return s.directOpened; }, get directFailed() { return s.directFailed; },
+        // The room closes the direct channel at the match end, before the report is made: take the route the last sample saw.
+        get transport() { return s.transport !== 'ws' ? s.transport : (netLog?.samples.at(-1)?.via ?? 'ws'); }, get directOpened() { return s.directOpened; }, get directFailed() { return s.directFailed; },
         get directIn() { return lsNow.directIn; }, get directFirst() { return lsNow.directFirst; },
       });
     }
