@@ -59,7 +59,8 @@ const direct = (p) => p.evaluate(() => { const s = window.__online; return { via
 const wantDirect = !process.argv.includes('--nortc');
 const [dh, dg] = [await direct(host), await direct(guest)];
 console.log(`direct channel: host ${dh.via} (${dh.dIn} in, ${dh.dFirst} first), guest ${dg.via} (${dg.dIn} in, ${dg.dFirst} first)`);
-const directOk = !wantDirect || (dh.via === 'p2p' && dg.via === 'p2p' && dh.dIn > 100 && dg.dIn > 100);
+// Packets come only when inputs change, so a slow CI runner sees ~100 in 20 s (a fast machine 300+): just ask for a working channel.
+const directOk = !wantDirect || (dh.via === 'p2p' && dg.via === 'p2p' && dh.dIn > 30 && dg.dIn > 30);
 // The guest reloads the tab mid-match: it gets its seat back (token in sessionStorage),
 // re-simulates the match from the room's input log, and stays in lockstep.
 const preTick = g.tick;
