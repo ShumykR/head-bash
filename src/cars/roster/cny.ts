@@ -13,6 +13,14 @@ const lantern = (x: number, y: number, s = 1): CarPoly[] => [
 ];
 /** How far the emperor's helmet sits above where the carriage frame put it: room for his body on the throne. */
 const THRONE_SIT = 0.5;
+/** The throne sits this far back of where the frame put the driver, so it fits between the porters. */
+const THRONE_SHIFT = 0.4;
+/** The carrying pole reaches this far past each porter. */
+const PORTER_REACH = 0.8;
+/** Throne centre and the ends of the platform under it. */
+const THRONE = (f: { head: { x: number } }) => ({ hx: f.head.x, a: f.head.x - 0.85, b: f.head.x + 0.6 });
+/** A collision box (hidden under the skin). */
+const solid = (x0: number, y0: number, x1: number, y1: number): CarPoly => ({ ...rect(x0, y0, x1, y1, 'body'), deco: false });
 
 export const CNY = group('cny', [
   ['dancing-lion', 'Dancing Lion', 'Святковий лев із пишною гривою.', 'creature', ['#2a6ad8', '#3aa84a'], {
@@ -50,21 +58,35 @@ export const CNY = group('cny', [
   }],
   ['emperor-carriage', 'The Emperor\'s Carriage', 'Імператорський трон на ношах: двоє носіїв у конічних брилях несуть його на довгій жердині.', 'carriage', ['#d83a2a', '#e8b830'], {
     parts: ['lantern'], hideParts: true, hideWheels: [0, 1],
+    // The porters stand right on the wheels, which are small hidden ones as wide as the walking legs:
+    // nothing invisible rolls under the platform.
+    axles: [0.4, 0.4],
+    // Solid only where something is drawn: the pole, the platform on it, the throne's back and arm.
+    hull: (f) => {
+      const { hx, a, b } = THRONE(f);
+      return [
+        solid(f.wheels[0].x - PORTER_REACH, -0.22, f.wheels[1].x + PORTER_REACH, -0.12),
+        solid(a, -0.56, b, -0.22),
+        solid(hx - 0.8, -1.0, hx - 0.45, -0.56),
+        solid(hx + 0.25, -0.68, hx + 0.45, -0.56),
+      ];
+    },
     // The emperor sits up on the throne, his whole small body showing: helmet a body's height above
     // the seat, legs out over the seat edge, a hand on the throne's arm.
-    head: (f) => [f.head.x, f.head.y - THRONE_SIT],
+    head: (f) => [f.head.x - THRONE_SHIFT, f.head.y - THRONE_SIT],
     rider: (f) => ({ pose: 'sit', front: true, hand: [f.head.x + 0.36, f.head.y + 0.25 + THRONE_SIT - 0.4] }),
     // The porters are solid too: you bump into them, not through them.
-    art: (f) => [f.tail.x - 0.12, f.nose.x + 0.12].map((x) => ({ ...rect(x - 0.17, -0.62, x + 0.17, 0.05, 'blue', { density: 0.2 }), deco: false, hide: true })),
+    art: (f) => [f.wheels[0].x, f.wheels[1].x].map((x) => ({ ...rect(x - 0.17, -0.62, x + 0.17, 0.05, 'blue', { density: 0.2 }), deco: false, hide: true })),
     // After Drive Ahead's New Year carriage: a long carrying pole, a striped platform on it, an
     // open throne with a tall back and a stepped arm, and two porters in big straw hats.
     skin: (f) => {
-      const hx = f.head.x, sy = f.head.y + 0.25 + THRONE_SIT, x0 = f.tail.x + 0.4, x1 = f.nose.x - 0.4;
+      const { hx, a: x0, b: x1 } = THRONE(f), sy = f.head.y + 0.25 + THRONE_SIT;
+      const p0 = f.wheels[0].x - PORTER_REACH, p1 = f.wheels[1].x + PORTER_REACH;
       const stripes = (a: number, b: number, y0: number, y1: number) => Array.from({ length: Math.max(2, Math.round((b - a) / 0.12)) }, (_, i) => a + 0.06 + i * 0.12).filter((x) => x < b - 0.03).map((x) => rect(x - 0.025, y0, x + 0.025, y1, 'accent', { flat: true }));
       return [
         // the pole: one long cream beam with gold caps, resting on the porters' shoulders
-        rr(f.tail.x - 0.5, -0.22, f.nose.x + 0.5, -0.12, 0.04, 'cream'),
-        rr(f.tail.x - 0.58, -0.24, f.tail.x - 0.42, -0.1, 0.03, 'accent'), rr(f.nose.x + 0.42, -0.24, f.nose.x + 0.58, -0.1, 0.03, 'accent'),
+        rr(p0, -0.22, p1, -0.12, 0.04, 'cream'),
+        rr(p0 - 0.08, -0.24, p0 + 0.08, -0.1, 0.03, 'accent'), rr(p1 - 0.08, -0.24, p1 + 0.08, -0.1, 0.03, 'accent'),
         // the platform on the pole: striped base under a white-rimmed top step
         rr(x0, -0.5, x1, -0.22, 0.03, 'body', { ring: true }), ...stripes(x0, x1, -0.45, -0.26),
         rr(x0 - 0.05, -0.56, x1 + 0.05, -0.48, 0.03, 'white'),
@@ -75,7 +97,7 @@ export const CNY = group('cny', [
         rr(hx + 0.25, sy - 0.3, hx + 0.45, -0.5, 0.03, 'body'), rr(hx + 0.22, sy - 0.36, hx + 0.48, sy - 0.27, 0.03, 'white'),
         // the porters under the pole ends: the player's own small body under a helmet with a
         // straw hat, walking in step as the carriage rolls (the rear one half a stride behind)
-        ...[f.tail.x - 0.12, f.nose.x + 0.12].flatMap((x, i) => {
+        ...[f.wheels[0].x, f.wheels[1].x].flatMap((x, i) => {
           const g = f.wheels[i].y + f.wheels[i].r, hy = -0.34, r = f.head.r;
           return [
             ...figure(x - 0.04, hy, r, { pose: 'stand', ground: g, walk: { amp: 24, phase: i ? 0 : 0.5 }, hand: [x + 0.2, -0.17], suit: 'blue', sleeve: 'blue', legs: 'black', stripe: 'accent' }),

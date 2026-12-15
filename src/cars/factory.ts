@@ -1091,6 +1091,8 @@ export interface CarSpec {
    * a bigger wheel grows up into the arch, a smaller one shrinks down towards the road.
    */
   axles?: number[];
+  /** With a skin: replaces the frame's collision polygons (still invisible) with ones that follow what the skin draws. */
+  hull?: (f: Frame) => CarPoly[];
   /** With a skin: also hide the bolted-on parts (the skin draws them itself). 'all' hides the horns too (the skin must draw them in the same place). */
   hideParts?: boolean | 'all';
   /** Running gear, when the frame and skin don't say (tracks hidden in a skin, a hover skirt). */
@@ -1154,7 +1156,7 @@ export function buildCar(spec: CarSpec): CarDef {
   const bikeLike = spec.frame === 'bike' || spec.frame === 'trike';
   if (bikeLike && !spec.rider) f.head = { ...f.head, y: +(f.head.y - BIKE_SIT).toFixed(3) };
   const skinned = !!spec.skin;
-  const polys = skinned ? f.polys.map((p) => ({ ...p, hide: true })) : [...f.polys];
+  const polys = skinned ? (spec.hull ? [...f.polys.filter((p) => p.deco), ...spec.hull(f)] : f.polys).map((p) => ({ ...p, hide: true })) : [...f.polys];
   /** Small frame pieces under a skin (a dragster's wing, a stack): checked like hidden parts. */
   // (a roof right over the helmet stays: it shields the driver, and that is a balance matter)
   const overHead = (pts: Pt[]) => pts.every((q) => q[1] < f.head.y) && Math.min(...pts.map((q) => q[0])) < f.head.x + f.head.r && Math.max(...pts.map((q) => q[0])) > f.head.x - f.head.r;
@@ -1314,6 +1316,7 @@ export function buildCar(spec: CarSpec): CarDef {
       }
       const ld = makeLink({ ...l, art }, s);
       if (showHit && !l.art.length) for (const p of ld.polys) if (p.hide) p.hide = false;
+      if (skinned) trimLinkHits(ld, def.body.filter((p) => p.deco && !p.cut && !p.hide), def.wheels.filter((w) => !w.hidden));
       return ld;
     });
   }
@@ -1420,6 +1423,64 @@ function drawnShare(pts: Pt[], art: CarPoly[], wheels: WheelDef[]): number {
     if (near(x, y)) hit++;
   }
   return n ? hit / n : 1;
+}
+
+/**
+ * A moving piece whose only collision shape the skin hardly draws (a tail drawn as a thin spike inside a fat
+ * triangle) is cut down to what is drawn, so it doesn't snag on corners as an invisible lump. Pieces with
+ * several shapes, or shapes drawn at least a third, stay as they are (their collision props the car up).
+ */
+function trimLinkHits(ld: LinkDef, bodyArt: CarPoly[], bodyWheels: WheelDef[]) {
+  // the piece may be drawn by its own art or by the skin's pieces left on the body
+  const own = ld.polys.filter((p) => p.deco && !p.cut && !p.hide);
+  const hits = ld.polys.filter((p) => !p.deco && p.hide);
+  if (!own.length || hits.length !== 1) return;
+  const art = [...own, ...bodyArt];
+  const shown = [...bodyWheels, ...(ld.wheels ?? []).filter((w) => !w.hidden)];
+  if (drawnShare(hits[0].pts, art, shown) >= GHOST_PART_SHARE) return;
+  const pts = trimToDrawn(hits[0].pts, art, shown);
+  if (pts) ld.polys = ld.polys.map((p) => (p === hits[0] ? { ...p, pts } : p));
+}
+
+/** Samples of `drawnShare` that the art covers: the part's polygon cut down to the convex outline of
+ *  the covered area (at most 8 corners, as the physics shape allows). Null if nothing worth keeping. */
+function trimToDrawn(pts: Pt[], art: CarPoly[], wheels: WheelDef[]): Pt[] | null {
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (const [x, y] of pts) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+  const H = 0.04, R = 0.05;
+  const near = (x: number, y: number) => wheels.some((w) => Math.hypot(x - w.x, y - w.y) < w.r + R)
+    || art.some((a) => [[0, 0], [R, 0], [-R, 0], [0, R], [0, -R]].some(([dx, dy]) => inPoly(a.pts, x + dx, y + dy)));
+  const cloud: Pt[] = [];
+  for (let x = x0 + H / 2; x < x1; x += H) for (let y = y0 + H / 2; y < y1; y += H) {
+    if (!inPoly(pts, x, y) || !near(x, y)) continue;
+    for (const [dx, dy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+      const q: Pt = [x + dx * H / 2, y + dy * H / 2];
+      if (inPoly(pts, q[0], q[1])) cloud.push(q);
+    }
+  }
+  let hull = convexHull(cloud);
+  while (hull.length > 8) {
+    // drop the corner that changes the outline least
+    let best = 0, bestA = Infinity;
+    for (let i = 0; i < hull.length; i++) {
+      const a = hull[(i + hull.length - 1) % hull.length], b = hull[i], c = hull[(i + 1) % hull.length];
+      const ar = Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]));
+      if (ar < bestA) { bestA = ar; best = i; }
+    }
+    hull = hull.filter((_, i) => i !== best);
+  }
+  return hull.length >= 3 && polyAreaOf(hull) >= 0.01 ? hull : null;
+}
+
+/** Andrew's monotone chain. */
+function convexHull(points: Pt[]): Pt[] {
+  const p = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  if (p.length < 3) return p;
+  const cross = (o: Pt, a: Pt, b: Pt) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lo: Pt[] = [], up: Pt[] = [];
+  for (const q of p) { while (lo.length >= 2 && cross(lo[lo.length - 2], lo[lo.length - 1], q) <= 0) lo.pop(); lo.push(q); }
+  for (const q of [...p].reverse()) { while (up.length >= 2 && cross(up[up.length - 2], up[up.length - 1], q) <= 0) up.pop(); up.push(q); }
+  return [...lo.slice(0, -1), ...up.slice(0, -1)];
 }
 
 function inPoly(pts: Pt[], x: number, y: number) {
