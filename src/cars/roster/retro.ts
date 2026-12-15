@@ -3,7 +3,7 @@ import { beacon, blob, bumper, checkers, circ, door, ell, fender, flameDecal, gr
 import { dragsterBody, bike, boxy, carriage, fenders, formula, headrest, frontLamp, kart, monsterChassis, pickup, rearLamp, sedan, skirt, tracks, truckCab } from '../skins';
 import type { CarPoly, Pt } from '../types';
 import type { Frame, LinkSpec } from '../factory';
-import { group, o } from './util';
+import { clipRect, group, o } from './util';
 
 const hidden = (p: CarPoly): CarPoly => ({ ...p, hide: true });
 /** Garbage truck: how far the open lid reaches forward from the back of the body, and the body's height. */
@@ -526,6 +526,11 @@ export const RETRO = group('retro', [
   ['steamroller', 'Steamroller', 'Паровий дорожній коток: розплющує все на шляху.', 'box', ['#e0b020', '#3a3a3a'], {
     // a stubby boiler behind the driver, much too short for the roller in front: on purpose
     s: 0.9, o: o({ len: 0.72 }), parts: ['roller', 'stack'], hideParts: true,
+    // The frame's box stands as tall as the boiler all along; behind the boiler the skin is only a low platform.
+    hull: (f) => {
+      const [box, ...rest] = f.polys.filter((p) => !p.deco);
+      return [clipRect(box, -Infinity, -0.4, -0.3), clipRect(box, -0.3), ...rest];
+    },
     skin: (f) => [
       rr(f.tail.x, -0.4, f.nose.x - 0.1, 0.25, 0.08, 'body'),
       ...shoulders(f.head),

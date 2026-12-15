@@ -3,7 +3,7 @@ import { arc, boxy, dragsterBody, fenders, formula, headrest, frontLamp, hover, 
 import type { CarMat, CarPoly } from '../types';
 import type { Frame } from '../factory';
 import { fishCar, arm, browEye, maw, quadruped } from '../critters';
-import { group, o } from './util';
+import { clipRect, group, o } from './util';
 
 // Toy-track racers: original designs inspired by die-cast toy-car concepts.
 
@@ -406,6 +406,11 @@ export const TOYS = group('toys', [
   ['skull-ram', 'Skull Ram', 'Броньовик із велетенським черепом-тараном.', 'monster', ['#3a3a3a', '#e8dcc0'], {
     o: o({ open: true }),
     parts: ['skull'], arch: 'ram', hideParts: true,
+    // The armoured body is lower than the frame's cab block: cut it down to the drawn roof.
+    hull: (f) => {
+      const [slab, cab, bar] = f.polys.filter((p) => !p.deco);
+      return [slab, clipRect(cab, -Infinity, -0.78), bar];
+    },
     skin: (f) => [
       ...monsterChassis(f),
       rr(f.tail.x, -0.6, f.nose.x - 0.3, 0.08, 0.1, 'body'),

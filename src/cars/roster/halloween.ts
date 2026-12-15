@@ -2,7 +2,7 @@ import { blob, bumper, circ, ell, eyeball, fangs, grille, path, poly, rect, rr, 
 import { bike, carriage, fenders, frontLamp, hover, loco, pickup, rearLamp, skirt } from '../skins';
 import { saddle, dims, quadruped, steed } from '../critters';
 import type { CarPoly } from '../types';
-import { group, o } from './util';
+import { clipRect, group, o } from './util';
 
 /** Pumpkin with ribs and a carved face, centred at (cx, cy). */
 function jackOLantern(cx: number, cy: number, rx: number, ry: number, face = true): CarPoly[] {
@@ -77,8 +77,8 @@ export const HALLOWEEN = group('halloween', [
       const g = f.wheels[0].y + f.wheels[0].r, x = f.nose.x + 1.15, s = 1.3;
       return [{
         at: [f.nose.x + 0.5, f.deck.y - 0.25], swing: [-14, 14], spring: 10, density: 0.35,
-        wheels: [{ x, y: g - 0.26 + 0.05, r: 0.26, drive: true, hidden: true }],
-        hit: [rect(x - 0.5 * s, g - 0.86 * s, x + 0.5 * s, g - 0.46 * s), rect(x + 0.35 * s, g - 1.2 * s, x + 0.8 * s, g - 0.86 * s)],
+        wheels: [{ x, y: g - 0.22 + 0.05, r: 0.22, drive: true, hidden: true }],
+        hit: [rect(x - 0.5 * s, g - 0.86 * s, x + 0.5 * s, g - 0.46 * s), poly([[x + 0.48, g - 1.15], [x + 0.58, g - 1.6], [x + 0.78, g - 1.48], [x + 1.03, g - 1.32], [x + 1.03, g - 1.13]], 'body')],
         art: [
           ...path([[f.nose.x + 0.5, f.deck.y - 0.25], [x + 0.1, g - 0.7 * s]], 0.06, 'wood'),
           ...steed(x, g, { mat: 'tan', mane: 'brown', s }),
@@ -227,6 +227,11 @@ export const HALLOWEEN = group('halloween', [
   ['beast', 'Beast', 'Великий сірий вовк на чорних колесах зі спицями. Щелепи клацають, а від виття в суперника плутаються ліво й право.', 'monster', ['#7c8290', '#ffc23a', '#2a2c36'], {
     o: o({ open: true, rim: 'spokes' }),
     parts: ['fangs'], hideParts: true,
+    // The wolf's belly hangs well above the frame's slab and the bar under it: solid only down to the belly.
+    hull: (f) => {
+      const [slab, cab] = f.polys.filter((p) => !p.deco);
+      return [clipRect(slab, -Infinity, -Infinity, Infinity, -0.3), cab];
+    },
     // A big grey wolf loping along (the fandom's Beast: a large monster on black spoked wheels with a
     // jaw that snaps): lean body, deep chest, smooth fur, long muzzle, upright ears, bushy tail.
     skin: (f) => {

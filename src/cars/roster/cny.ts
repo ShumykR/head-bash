@@ -3,7 +3,7 @@ import { rocket, tracks, monsterTruck } from '../skins';
 import type { CarPoly } from '../types';
 import { crew, dims, dragonHead, quadruped, saddle } from '../critters';
 import { figure } from '../rider';
-import { group, o } from './util';
+import { group, o, solid } from './util';
 
 /** Paper lantern hanging from a pole. */
 const lantern = (x: number, y: number, s = 1): CarPoly[] => [
@@ -19,8 +19,6 @@ const THRONE_SHIFT = 0.4;
 const PORTER_REACH = 0.8;
 /** Throne centre and the ends of the platform under it. */
 const THRONE = (f: { head: { x: number } }) => ({ hx: f.head.x, a: f.head.x - 0.85, b: f.head.x + 0.6 });
-/** A collision box (hidden under the skin). */
-const solid = (x0: number, y0: number, x1: number, y1: number): CarPoly => ({ ...rect(x0, y0, x1, y1, 'body'), deco: false });
 
 export const CNY = group('cny', [
   ['dancing-lion', 'Dancing Lion', 'Святковий лев із пишною гривою.', 'creature', ['#2a6ad8', '#3aa84a'], {

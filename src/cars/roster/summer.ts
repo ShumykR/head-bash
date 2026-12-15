@@ -3,7 +3,7 @@ import { arc, beacon, blob, checkers, circ, ell, flameDecal, grille, ladder, lig
 import { bike, boxy, fenders, frontLamp, loco, monsterChassis, pickup, sedan, tracks } from '../skins';
 import type { CarPoly } from '../types';
 import { crew, dims, saddle } from '../critters';
-import { group, o } from './util';
+import { clipRect, group, o } from './util';
 
 const hidden = (p: CarPoly): CarPoly => ({ ...p, hide: true });
 
@@ -181,7 +181,17 @@ export const SUMMER = group('summer', [
     ],
   }],
   ['asphalt-paver', 'Asphalt Paver', 'Асфальтоукладач: важкий, низький, гарячий.', 'box', ['#f0a020', '#2a2a2a'], {
-    o: o({ tall: 0.8 }), parts: ['stack', 'plow'], hideParts: true,
+    o: o({ tall: 0.8 }), parts: ['stack'], arch: 'scoop', hideParts: true,
+    // The frame's box rises to the cab's height all along; the skin has only the hopper behind the cab, so there
+    // the box is cut down to it. The plough is the grey plate the skin draws (the 'plow' part is a bigger wedge).
+    hull: (f) => {
+      const [box, ...rest] = f.polys.filter((p) => !p.deco);
+      const n = f.nose.x;
+      return [
+        clipRect(box, -Infinity, -0.35, -0.75), clipRect(box, -0.75), ...rest,
+        { pts: [[n - 0.1, -0.3], [n + 0.55, -0.4], [n + 0.55, 0.15], [n - 0.1, 0.25]], mat: 'scoop', density: 0.5, deco: false },
+      ];
+    },
     skin: (f) => [
       rr(f.tail.x - 0.45, -0.05, f.tail.x + 0.1, 0.3, 0.04, 'black'), rr(f.tail.x - 0.5, 0.18, f.tail.x + 0.1, 0.32, 0.03, 'grey'),
       rr(f.tail.x, -0.35, f.nose.x - 0.1, 0.25, 0.08, 'body'),
