@@ -18,7 +18,7 @@
  *
  * Bump PROTO on any incompatible change: the room rejects mismatched clients.
  */
-export const PROTO = 2;
+export const PROTO = 3;
 
 /** Input bits for one tick. */
 export const BIT_LEFT = 1, BIT_RIGHT = 2, BIT_ACTION = 4;
@@ -44,10 +44,13 @@ export interface MatchConfig {
   map: string;
   target: number;
   roundTime: number;
-  randomCars: boolean;
+  /** Per player: a random car every round (the player sets their own). */
+  random: [boolean, boolean];
+  /** Per player: car ids the random draw comes from; null = every car (the player sets their own). */
+  sets: [string[] | null, string[] | null];
 }
 
-export const DEFAULT_CONFIG: MatchConfig = { map: 'random', target: 5, roundTime: 30, randomCars: true };
+export const DEFAULT_CONFIG: MatchConfig = { map: 'random', target: 5, roundTime: 30, random: [true, true], sets: [null, null] };
 
 export interface LobbyPlayer {
   name: string;
@@ -66,7 +69,9 @@ export type InputChange = [k: number, b: number];
 export type ClientMsg =
   | { t: 'hello'; proto: number; build: string; name: string; token?: string; auth?: string }
   | { t: 'pick'; car: string }
-  | { t: 'config'; config: Partial<MatchConfig> }
+  | { t: 'config'; config: Partial<Omit<MatchConfig, 'random' | 'sets'>> }
+  /** My own random-car switch and the set it draws from (null = every car). */
+  | { t: 'cars'; random: boolean; set: string[] | null }
   | { t: 'ready'; ready: boolean }
   /**
    * Input confirmed through tick `k`; `c` lists changes (ticks ≤ k) since the last message;
@@ -157,8 +162,8 @@ export function parseClientMsg(raw: string): ClientMsg | null {
   const o = m as Record<string, unknown>;
   const int = (v: unknown) => typeof v === 'number' && Number.isInteger(v) && v >= 0;
   const str = (v: unknown, max = 64) => typeof v === 'string' && v.length <= max;
-  // Only setup messages may be long.
-  if (raw.length > 4096 && o.t !== 'sig') return null;
+  // Only setup messages may be long (a car set lists ids).
+  if (raw.length > 4096 && o.t !== 'sig' && o.t !== 'cars') return null;
   switch (o.t) {
     case 'sig':
       return validSig(o.d) ? (o as ClientMsg) : null;
@@ -168,6 +173,8 @@ export function parseClientMsg(raw: string): ClientMsg | null {
       return str(o.car) ? (o as ClientMsg) : null;
     case 'config':
       return o.config && typeof o.config === 'object' ? (o as ClientMsg) : null;
+    case 'cars':
+      return typeof o.random === 'boolean' && (o.set === null || (Array.isArray(o.set) && o.set.length <= 600)) ? (o as ClientMsg) : null;
     case 'ready':
       return typeof o.ready === 'boolean' ? (o as ClientMsg) : null;
     case 'in':

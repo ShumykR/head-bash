@@ -204,7 +204,8 @@ docs/
 |---|---|---|
 | `hello` | `build` (sha), `proto`, `name`, `auth?` (Telegram initData) | одразу після підключення |
 | `pick` | `car` | вибір авто в лобі |
-| `config` | `map`, `target`, `roundTime`, `randomCars` | лише хост (якщо лобі створене без `config`) |
+| `config` | `map`, `target`, `roundTime` | лише хост (якщо лобі створене без `config`) |
+| `cars` | `random`, `set` (id авто або `null` = усі) | кожен гравець для себе: чи нове випадкове авто щораунду і з якого набору (`MatchConfig.random[слот]`, `sets[слот]`); PROTO 3 |
 | `ready` | — | готовий до старту |
 | `in` | `k` (тік), `b` (біти: ліво/право/дія) | лише коли ввід змінився + раз на 0.5 с «без змін» |
 | `hash` | `k`, `h` | кожні 60 тіків |

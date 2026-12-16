@@ -14,7 +14,7 @@ function script(seed: number, n = 9100) {
   return (k: number) => out[k];
 }
 
-const cfg = gameConfigFor({ t: 'start', seed: 11, delay: 4, cars: ['porcupine', 'rammer'], config: { target: 9, roundTime: 30, map: 'random', randomCars: false } } as never);
+const cfg = gameConfigFor({ t: 'start', seed: 11, delay: 4, cars: ['porcupine', 'rammer'], config: { target: 9, roundTime: 30, map: 'random', random: [false, false], sets: [null, null] } } as never);
 
 function drive(g: Game, b0: number, b1: number) {
   g.inputs[0] = dirOfBits(b0);
@@ -83,5 +83,14 @@ describe('twin (rollback state copy)', () => {
     expect(view.world).toBe(world);
     expect(stateHash(view)).toBe(stateHash(auth));
     expect(twin.created).toBeLessThan(twin.visited / 4);
+  });
+});
+
+describe('online car sets', () => {
+  it('builds each player\'s own pool and ignores unknown ids', () => {
+    const c = gameConfigFor({ t: 'start', seed: 1, delay: 4, cars: ['sparrow', 'bulldog'], config: { target: 3, roundTime: 30, map: 'random', random: [true, false], sets: [['sparrow', 'nope', 'bulldog'], ['nope']] } } as never);
+    expect(c.randomPlayers).toEqual([true, false]);
+    expect(c.carPools?.[0]?.map((x) => x.id)).toEqual(['sparrow', 'bulldog']);
+    expect(c.carPools?.[1]).toBeUndefined();
   });
 });

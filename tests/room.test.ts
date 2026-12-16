@@ -106,12 +106,49 @@ describe('room lobby', () => {
   it('cannot be ready without a car unless cars are random', () => {
     const r = room();
     const a = join(r, 'a');
-    send(r, a, { t: 'config', config: { randomCars: false } });
+    send(r, a, { t: 'cars', random: false, set: null });
     send(r, a, { t: 'ready', ready: true });
     expect(r.slots[0]?.ready).toBe(false);
-    send(r, a, { t: 'config', config: { randomCars: true } });
+    send(r, a, { t: 'cars', random: true, set: null });
     send(r, a, { t: 'ready', ready: true });
     expect(r.slots[0]?.ready).toBe(true);
+  });
+
+  it('each player sets only their own random-car switch and set', () => {
+    const r = room();
+    const a = join(r, 'a'), b = join(r, 'b');
+    send(r, b, { t: 'cars', random: false, set: ['x', 'y', 'x', '', 5 as never] });
+    expect(r.config.random).toEqual([true, false]);
+    expect(r.config.sets).toEqual([null, ['x', 'y']]);
+    // the host's config message cannot touch them
+    send(r, a, { t: 'config', config: { target: 3, random: [false, true], sets: [['z'], null] } as never });
+    expect(r.config.random).toEqual([true, false]);
+    expect(r.config.sets).toEqual([null, ['x', 'y']]);
+    // an empty set means every car
+    send(r, b, { t: 'cars', random: true, set: [] });
+    expect(r.config.sets).toEqual([null, null]);
+    expect(b.last('lobby')?.config.random).toEqual([true, true]);
+  });
+
+  it('a change of someone\'s cars clears both ready flags', () => {
+    const r = room();
+    const a = join(r, 'a'), b = join(r, 'b');
+    send(r, a, { t: 'ready', ready: true });
+    send(r, b, { t: 'cars', random: false, set: null });
+    expect(r.slots[0]?.ready).toBe(false);
+  });
+
+  it('accepts a car set longer than the usual setup message', () => {
+    const r = room();
+    join(r, 'a');
+    const b = join(r, 'b');
+    const set = Array.from({ length: 300 }, (_, i) => `some-car-name-${i}`);
+    send(r, b, { t: 'cars', random: true, set });
+    expect(r.config.sets[1]).toHaveLength(300);
+  });
+
+  it('a room saved with the old single switch restores it for both players', () => {
+    expect(sanitizeConfig({ randomCars: false } as never).random).toEqual([false, false]);
   });
 
   it('starts when both are ready, with the same start for both', () => {
@@ -268,7 +305,7 @@ describe('room lifetime', () => {
   });
 
   it('sanitizeConfig fills defaults', () => {
-    expect(sanitizeConfig({ target: 2.5 as number })).toEqual({ map: 'random', target: 5, roundTime: 30, randomCars: true });
+    expect(sanitizeConfig({ target: 2.5 as number })).toEqual({ map: 'random', target: 5, roundTime: 30, random: [true, true], sets: [null, null] });
   });
 });
 

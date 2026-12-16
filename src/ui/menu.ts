@@ -86,6 +86,20 @@ export class Menu {
     });
   }
 
+  /** The car-set picker (multi-select) on top of the current screen; `selection` is edited in place. */
+  pickSet(title: string, color: string, selection: Set<string>, onClose: () => void) {
+    this.overlay = openCarBrowser(this.root, {
+      title,
+      mode: 'set',
+      color,
+      selection,
+      onClose: () => {
+        this.overlay = null;
+        onClose();
+      },
+    });
+  }
+
   private screen(cls: string) {
     this.hide();
     this.root.className = `menu-root ${cls}`;

@@ -248,7 +248,7 @@ export class RoomCore {
   restore(s: RoomSnapshot) {
     this.created = s.created;
     this.build = s.build;
-    this.config = s.config;
+    this.config = sanitizeConfig(s.config);
     this.slots = s.slots;
     this.expireAt = s.expireAt;
     this.phase = 'lobby';
@@ -307,14 +307,26 @@ export class RoomCore {
         return this.broadcastLobby();
       case 'config': {
         if (this.phase !== 'lobby' || p !== 0) return;
-        this.config = sanitizeConfig({ ...this.config, ...m.config });
+        // each player sets their own random-car options with `cars`
+        this.config = sanitizeConfig({ ...this.config, ...m.config, random: this.config.random, sets: this.config.sets });
+        for (const sl of this.slots) if (sl) sl.ready = false;
+        this.dirty = true;
+        return this.broadcastLobby();
+      }
+      case 'cars': {
+        if (this.phase !== 'lobby') return;
+        const random: [boolean, boolean] = [...this.config.random];
+        const sets: [string[] | null, string[] | null] = [...this.config.sets];
+        random[p] = m.random === true;
+        sets[p] = m.set as string[] | null;
+        this.config = sanitizeConfig({ ...this.config, random, sets });
         for (const sl of this.slots) if (sl) sl.ready = false;
         this.dirty = true;
         return this.broadcastLobby();
       }
       case 'ready':
         if (this.phase !== 'lobby') return;
-        s.ready = m.ready && (s.car !== null || this.config.randomCars);
+        s.ready = m.ready && (s.car !== null || this.config.random[p]);
         this.dirty = true;
         this.broadcastLobby();
         if (this.slots.every((sl) => sl && sl.ready && sl.connId)) this.startMatch();
@@ -507,12 +519,23 @@ export class RoomCore {
   }
 }
 
-export function sanitizeConfig(c: Partial<MatchConfig>): MatchConfig {
+/** Ids of one player's car set: strings only, no repeats, bounded; empty means every car. */
+function sanitizeSet(v: unknown): string[] | null {
+  if (!Array.isArray(v)) return null;
+  const ids = [...new Set(v.filter((x): x is string => typeof x === 'string' && x.length > 0 && x.length <= 64))].slice(0, 600);
+  return ids.length ? ids : null;
+}
+
+/** `randomCars` is what rooms saved before each player had their own switch. */
+export function sanitizeConfig(c: Partial<MatchConfig> & { randomCars?: unknown }): MatchConfig {
   const int = (v: unknown, lo: number, hi: number, d: number) => (typeof v === 'number' && Number.isInteger(v) ? Math.max(lo, Math.min(hi, v)) : d);
   return {
     map: typeof c.map === 'string' && c.map.length <= 64 ? c.map : DEFAULT_CONFIG.map,
     target: int(c.target, 1, 20, DEFAULT_CONFIG.target),
     roundTime: int(c.roundTime, 15, 300, DEFAULT_CONFIG.roundTime),
-    randomCars: typeof c.randomCars === 'boolean' ? c.randomCars : DEFAULT_CONFIG.randomCars,
+    random: Array.isArray(c.random) && c.random.length === 2
+      ? [c.random[0] === true, c.random[1] === true]
+      : typeof c.randomCars === 'boolean' ? [c.randomCars, c.randomCars] : [...DEFAULT_CONFIG.random],
+    sets: Array.isArray(c.sets) && c.sets.length === 2 ? [sanitizeSet(c.sets[0]), sanitizeSet(c.sets[1])] : [null, null],
   };
 }

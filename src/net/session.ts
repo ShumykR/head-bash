@@ -6,6 +6,7 @@
 import { Game } from '../game/game';
 import type { GameConfig } from '../game/game';
 import { CARS, CAR_BY_ID } from '../cars/defs';
+import type { CarDef } from '../cars/types';
 import { MAPS, MAP_BY_ID } from '../maps/defs';
 import { NetClient } from './client';
 import type { ClientOptions, ClientStatus } from './client';
@@ -22,13 +23,21 @@ export function gameConfigFor(start: StartMsg): GameConfig {
     cars: [CAR_BY_ID[start.cars[0]] ?? CARS[0], CAR_BY_ID[start.cars[1]] ?? CARS[1]],
     maps: map ? [map] : MAPS,
     randomMaps: !map,
-    randomCars: start.config.randomCars,
+    randomCars: start.config.random.some(Boolean),
+    randomPlayers: start.config.random,
     carPool: CARS,
+    carPools: [0, 1].map((p) => {
+      const ids = start.config.sets[p];
+      const pool = ids?.map((id) => CAR_BY_ID[id]).filter((c): c is CarDef => !!c);
+      return pool?.length ? pool : undefined;
+    }) as GameConfig['carPools'],
     target: start.config.target,
     roundTime: start.config.roundTime,
     seed: start.seed,
   };
 }
+
+type ClientConfig = Partial<Omit<MatchConfig, 'random' | 'sets'>>;
 
 export type LobbyState = Extract<ServerMsg, { t: 'lobby' }>;
 
@@ -88,7 +97,9 @@ export class NetSession {
   /** Create a room (no code) or join one. */
   connect(code?: string) { this.client.connect(code); }
   pick(car: string) { this.client.send({ t: 'pick', car }); }
-  config(c: Partial<MatchConfig>) { this.client.send({ t: 'config', config: c }); }
+  /** My own random-car switch and set (null = every car). */
+  cars(random: boolean, set: string[] | null) { this.client.send({ t: 'cars', random, set }); }
+  config(c: ClientConfig) { this.client.send({ t: 'config', config: c }); }
   ready(r = true) { this.client.send({ t: 'ready', ready: r }); }
   leave() {
     this.closeLink();

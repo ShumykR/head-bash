@@ -3,7 +3,7 @@ import { FlightRecorder, buildReport, reportFileName, saveReport } from './debug
 import { openNoteEditor, openBugEditor } from './debug/notes';
 import { Application, TextureSource, UPDATE_PRIORITY } from 'pixi.js';
 import { Game, GameEvent } from './game/game';
-import { GameView, setOnlineLabels } from './render/view';
+import { GameView, PLAYER_COLORS, setOnlineLabels } from './render/view';
 import { InputManager } from './input/input';
 import { CARS, CAR_BY_ID } from './cars/defs';
 import { MAPS, MAP_BY_ID } from './maps/defs';
@@ -499,6 +499,7 @@ async function boot() {
         if (!picked) {
           picked = true;
           if (!me?.car) s.pick((auto && q.get('car')) || settings.p1);
+          s.cars(settings.random[0], settings.carSet[0]);
           if (auto && s.slot === l.host && (q.has('target') || q.has('time') || q.has('map'))) {
             s.config({
               ...(q.has('target') ? { target: Number(q.get('target')) } : {}),
@@ -624,6 +625,8 @@ async function boot() {
     },
     pick: (car) => online?.pick(car),
     config: (c) => online?.config(c),
+    cars: (random, set) => online?.cars(random, set),
+    pickSet: (selection, onClose) => menu.pickSet('ТВІЙ НАБІР · випадкові авто', PLAYER_COLORS[0], selection, onClose),
     ready: (r) => online?.ready(r),
     pickMap: (done) => {
       const back = () => { onlineUI.busy = false; showOnlineLobby(); };

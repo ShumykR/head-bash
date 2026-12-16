@@ -19,7 +19,11 @@ export interface LobbyHooks {
   join(code: string): void;
   leave(): void;
   pick(car: string): void;
-  config(c: Partial<MatchConfig>): void;
+  config(c: Partial<Omit<MatchConfig, 'random' | 'sets'>>): void;
+  /** My own random-car switch and the set it draws from (null = every car). */
+  cars(random: boolean, set: string[] | null): void;
+  /** Open the car-set picker over the lobby; calls back to re-show it. */
+  pickSet(selection: Set<string>, onClose: () => void): void;
   ready(r: boolean): void;
   /** Open the arena picker (host); calls back to re-show the lobby. */
   pickMap(done: () => void): void;
@@ -154,7 +158,8 @@ export class OnlineUI {
     const tags = [p === me ? 'ти' : '', p === l.host ? 'хост' : ''].filter(Boolean).join(' · ');
     box.appendChild(el('div', 'seat-name', `${escapeHtml(pl.name)}${tags ? ` <small>${tags}</small>` : ''}`));
     const def = (pl.car && CAR_BY_ID[pl.car]) || null;
-    if (def && !l.config.randomCars) {
+    const rnd = l.config.random[p];
+    if (def && !rnd) {
       const other = l.players[1 - p];
       const same = p === 1 && other?.car === def.id;
       const cv = carPreviewCanvas(def, same ? altPalette(def.palette) : def.palette, PLAYER_COLORS[p], 2, p === 1, true);
@@ -162,10 +167,38 @@ export class OnlineUI {
       box.appendChild(cv);
       box.appendChild(el('div', 'seat-carname', def.name));
     } else {
-      box.appendChild(el('div', 'seat-car none', l.config.randomCars ? '🎲' : '?'));
-      box.appendChild(el('div', 'seat-carname', l.config.randomCars ? 'випадкові авто' : 'авто не обрано'));
+      const n = l.config.sets[p]?.length;
+      box.appendChild(el('div', 'seat-car none', rnd ? '🎲' : '?'));
+      box.appendChild(el('div', 'seat-carname', rnd ? `випадкові авто${n ? ` · набір ${n}` : ''}` : 'авто не обрано'));
     }
-    if (p === me && !l.config.randomCars) {
+    if (p === me) {
+      const toggle = button(rnd ? '🎲 щораунду: так' : '🎲 щораунду: ні', `small ${rnd ? 'on' : ''}`, () => {
+        this.settings.random = [!rnd, this.settings.random[1]];
+        this.hooks.settingsChanged();
+        this.hooks.cars(!rnd, l.config.sets[p]);
+      });
+      toggle.title = 'Нове випадкове авто тобі кожного раунду';
+      box.appendChild(toggle);
+      if (rnd) {
+        const set = l.config.sets[p];
+        const setBtn = button(`⚙ набір ${set ? set.length : 'усі'}`, 'small', () => {
+          this.busy = true;
+          const selection = new Set(set?.filter((id) => CAR_BY_ID[id]) ?? CARS.map((c) => c.id));
+          this.hooks.pickSet(selection, () => {
+            this.busy = false;
+            // nothing chosen would leave no car to draw: that means all of them
+            const all = selection.size === 0 || selection.size >= CARS.length;
+            this.settings.carSet[0] = all ? null : [...selection];
+            this.hooks.settingsChanged();
+            this.hooks.cars(true, this.settings.carSet[0]);
+            this.hooks.refresh();
+          });
+        });
+        setBtn.title = 'З яких авто обиратиметься твоє випадкове';
+        box.appendChild(setBtn);
+      }
+    }
+    if (p === me && !rnd) {
       box.appendChild(button('змінити авто', 'small', () => {
         this.busy = true;
         this.menu.pickCar('ТВОЄ АВТО', PLAYER_COLORS[p], pl.car ?? CARS[0].id, (id) => {
@@ -186,7 +219,7 @@ export class OnlineUI {
     const box = el('div', 'lobby-config');
     const mapName = c.map === 'random' ? 'випадкова щораунду' : MAP_BY_ID[c.map]?.name ?? c.map;
     if (!host) {
-      box.appendChild(el('div', 'hint', `Арена: <b>${escapeHtml(mapName)}</b> · до <b>${c.target}</b> очок · раунд <b>${c.roundTime} с</b>${c.randomCars ? ' · <b>випадкові авто</b>' : ''} · налаштовує хост`));
+      box.appendChild(el('div', 'hint', `Арена: <b>${escapeHtml(mapName)}</b> · до <b>${c.target}</b> очок · раунд <b>${c.roundTime} с</b>· налаштовує хост`));
       return box;
     }
     const row = (label: string, values: number[], cur: number, fmt: (v: number) => string, set: (v: number) => void) => {
@@ -206,7 +239,6 @@ export class OnlineUI {
     box.appendChild(mr);
     row('Очок до перемоги', [3, 5, 7, 10], c.target, String, (v) => this.hooks.config({ target: v }));
     row('Час раунду', [30, 45, 60, 90], c.roundTime, (v) => `${v}с`, (v) => this.hooks.config({ roundTime: v }));
-    row('Випадкові авто щораунду', [1, 0], c.randomCars ? 1 : 0, (v) => (v ? 'так' : 'ні'), (v) => this.hooks.config({ randomCars: !!v }));
     return box;
   }
 }
