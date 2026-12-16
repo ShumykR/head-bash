@@ -3,7 +3,7 @@ import { arc, bike, hover, robot, rocket, tracks } from '../skins';
 import type { CarPoly, Pt } from '../types';
 import type { Frame, LinkSpec } from '../factory';
 import { saddle } from '../critters';
-import { group, o } from './util';
+import { clipRect, group, o } from './util';
 
 const visor = (x0: number, x1: number, y: number, mat: 'red' | 'accent' | 'light' = 'red'): CarPoly[] => [rr(x0, y - 0.08, x1, y + 0.08, 0.06, mat), rect(x0 + 0.05, y - 0.04, x1 - 0.05, y - 0.01, 'white', { flat: true })];
 const bolts = (xs: number[], y: number): CarPoly[] => xs.map((x) => circ(x, y, 0.04, 'chrome'));
@@ -56,6 +56,8 @@ export const ROBO = group('robo', [
   }],
   ['hexabot', 'Hexabot', 'Шестиногий шагохід на гусеницях-лапах.', 'tracked', ['#a0a8b8', '#e02a2a'], {
     o: o({ wheels: 6 }), parts: ['antenna'], hideParts: true,
+    // The drawn body ends at x ±1.6; the frame's slab reaches 1.8.
+    hull: (f) => f.polys.filter((p) => !p.deco).map((p) => clipRect(p, -1.6, -Infinity, 1.62)),
     skin: (f) => [
       ...f.wheels.map((w) => path([[w.x * 0.45, -0.35], [w.x * 0.8 + (w.x < 0 ? -0.15 : 0.15), -1.0], [w.x, w.y]], 0.11, 'grey')).flat(),
       ...f.wheels.map((w) => circ(w.x * 0.8 + (w.x < 0 ? -0.15 : 0.15), -1.0, 0.07, 'accent')),

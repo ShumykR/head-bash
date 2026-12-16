@@ -216,6 +216,16 @@ export const RETRO = group('retro', [
   }],
   ['banana-car', 'Banana Car', 'Машина-банан. Розкидає бананові шкірки, на яких суперники крутяться.', 'blob', ['#ffe23a', '#6a4a1a'], {
     o: o({ shape: 'flat', len: 1.25 }), noLights: true,
+    // The frame's flat slab is straight; the banana's body is a crescent: lower on its tips, with its top
+    // sagging by the wheels, so the slab is cut to the middle, the sides and the tips.
+    hull: (f) => {
+      const [slab] = f.polys.filter((p) => !p.deco);
+      return [
+        clipRect(slab, -0.45, -Infinity, 0.45),
+        clipRect(slab, 0.45, -0.35, 1.15), clipRect(slab, -1.15, -0.35, -0.45),
+        clipRect(slab, 1.15, -Infinity, Infinity, -0.22), clipRect(slab, -Infinity, -Infinity, -1.15, -0.22),
+      ];
+    },
     skin: (f) => [
       blob([[f.tail.x - 0.05, -0.35], [f.tail.x + 0.1, -0.15], [-0.6, 0.12], [0.4, 0.14], [f.nose.x - 0.2, -0.05], [f.nose.x + 0.05, -0.45], [f.nose.x + 0.15, -0.62], [f.nose.x - 0.05, -0.62], [f.nose.x - 0.4, -0.35], [0.4, -0.25], [-0.5, -0.28], [f.tail.x + 0.3, -0.45]], 'body', {}, 2),
       ...shoulders(f.head),
@@ -246,6 +256,11 @@ export const RETRO = group('retro', [
   }],
   ['skid-steer', 'Skid-Steer Loader', 'Компактний навантажувач із ковшем: підчіплює суперника знизу.', 'box', ['#f0b020', '#2a2a2a'], {
     s: 0.8, arch: 'scoop', axles: [0.8, 0.8], o: o({ len: 0.72, tall: 1.1 }),
+    // The engine hood behind the cab is lower than the frame's block, which rises to the cab's height all along.
+    hull: (f) => {
+      const [box, ...rest] = f.polys.filter((p) => !p.deco);
+      return [clipRect(box, -Infinity, -0.76, -0.12), clipRect(box, -0.12), ...rest];
+    },
     // As in Drive Ahead: a squat yellow loader, the driver in a caged cab in the middle, the engine
     // behind, and a small grey bucket down at the road on lift arms that run low along the side.
     skin: (f) => {
@@ -815,6 +830,11 @@ export const RETRO = group('retro', [
   }],
   ['rowboat', 'Rowboat', 'Дерев\'яний човен із веслами на колесах.', 'boat', ['#a06a3a', '#e0c080'], {
     s: 0.85, o: o({ mat: 'wood', wheel: 0.75 }), noLights: true,
+    // the frame's seat block rises above the drawn thwart: cut to the drawn height
+    hull: (f) => {
+      const [hullPoly, seat] = f.polys.filter((p) => !p.deco);
+      return [hullPoly, clipRect(seat, -Infinity, -0.52)];
+    },
     skin: (f) => [
       blob([[f.tail.x - 0.05, -0.5], [f.nose.x + 0.1, -0.6], [f.nose.x - 0.2, -0.1], [f.nose.x - 0.6, 0.12], [f.tail.x + 0.3, 0.12]], 'wood', {}, 1),
       stripe(f.tail.x, f.nose.x - 0.1, -0.42, 0.08, 'accent'),

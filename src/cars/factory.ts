@@ -1438,18 +1438,18 @@ function drawnShare(pts: Pt[], art: CarPoly[], wheels: WheelDef[]): number {
 }
 
 /**
- * A moving piece whose only collision shape the skin hardly draws (a tail drawn as a thin spike inside a fat
+ * A moving piece whose only collision shape the skin does not fully draw (a tail drawn as a thin spike inside a fat
  * triangle) is cut down to what is drawn, so it doesn't snag on corners as an invisible lump. Pieces with
- * several shapes, or shapes drawn at least a third, stay as they are (their collision props the car up).
+ * several shapes stay as they are (their collision props the car up).
  */
 function trimLinkHits(ld: LinkDef, bodyArt: CarPoly[], bodyWheels: WheelDef[]) {
   // the piece may be drawn by its own art or by the skin's pieces left on the body
   const own = ld.polys.filter((p) => p.deco && !p.cut && !p.hide);
   const hits = ld.polys.filter((p) => !p.deco && p.hide);
-  if (!own.length || hits.length !== 1) return;
+  if (hits.length !== 1) return;
   const art = [...own, ...bodyArt];
   const shown = [...bodyWheels, ...(ld.wheels ?? []).filter((w) => !w.hidden)];
-  if (drawnShare(hits[0].pts, art, shown) >= GHOST_PART_SHARE) return;
+  if (drawnShare(hits[0].pts, art, shown) >= 0.97) return;
   const pts = trimToDrawn(hits[0].pts, art, shown);
   if (pts) ld.polys = ld.polys.map((p) => (p === hits[0] ? { ...p, pts } : p));
 }

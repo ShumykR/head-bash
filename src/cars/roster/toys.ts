@@ -110,6 +110,8 @@ export const TOYS = group('toys', [
   }],
   ['rex-dragster', 'Rex Dragster', 'Гібрид тиранозавра й дрегстера: ракета ззаду, паща спереду.', 'dragster', ['#3a8a3a', '#e0e0c0'], {
     parts: ['teeth', 'booster'], hideParts: true,
+    // the booster's block is as tall as the frame's tail; the skin draws the rocket only along the axis
+    partBox: { y0: -0.25 },
     skin: (f) => {
       const n = f.nose.x, t = f.tail.x;
       return [
