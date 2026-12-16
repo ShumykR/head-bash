@@ -371,6 +371,11 @@ export const RETRO = group('retro', [
   ['wrecking-crane', 'Wrecking Ball Crane', 'Кран зі справжнім ядром на ланцюгу: воно розгойдується і трощить усе.', 'truck', ['#f0b020', '#2a2a2a'], {
     flail: { from: [2.8, -1.85], len: 0.95, r: 0.36, look: 'wrecking', on: 0 },
     wheelie: 0.45, air: 1.3,
+    // Between the turret and the cab the chassis is only a low beam: the frame's bar, taller there, is cut to it.
+    hull: (f) => {
+      const [bar, ...rest] = f.polys.filter((p) => !p.deco);
+      return [clipRect(bar, -Infinity, -Infinity, -0.9), clipRect(bar, -0.9, 0.05), ...rest];
+    },
     // The jib is hinged at the turret and nods under the swinging ball.
     links: (f) => [{
       at: [f.deck.x0 + 0.45, f.deck.y - 0.3], swing: [-14, 14], spring: 260, density: 0.17,

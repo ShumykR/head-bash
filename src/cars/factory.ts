@@ -1,4 +1,5 @@
 import { withDrive } from './drive';
+import { clipRect } from './roster/util';
 import type { RibbonDef, RiderDef, Archetype, CarDef, CarMat, CarPoly, CategoryId, DriveKind, FlailDef, FxDef, ItemKind, LinkDef, Pt, WheelDef } from './types';
 import { estimateMass, drivenWheels } from './stats';
 import { seg } from './draw';
@@ -1093,6 +1094,8 @@ export interface CarSpec {
   axles?: number[];
   /** With a skin: replaces the frame's collision polygons (still invisible) with ones that follow what the skin draws. */
   hull?: (f: Frame) => CarPoly[];
+  /** With a skin: the bolted-on parts hidden under it are cut to this box (frame coordinates, open sides left out), where they stick out past the drawing. */
+  partBox?: { x0?: number; y0?: number; x1?: number; y1?: number };
   /** With a skin: also hide the bolted-on parts (the skin draws them itself). 'all' hides the horns too (the skin must draw them in the same place). */
   hideParts?: boolean | 'all';
   /** Running gear, when the frame and skin don't say (tracks hidden in a skin, a hover skirt). */
@@ -1190,7 +1193,13 @@ export function buildCar(spec: CarSpec): CarDef {
     for (const p of r.polys) if (!p.deco && (inPoly(p.pts, f.head.x, f.head.y) || inPoly(p.pts, f.head.x, f.head.y - f.head.r * 0.7))) p.deco = true;
     // Horns are the real thing: what you see is what gores (unless the skin redraws them in place).
     const hideIt = skinned && !!spec.hideParts && (id !== 'horns' || spec.hideParts === 'all');
-    const added = hideIt ? r.polys.map((p) => ({ ...p, hide: true })) : r.polys;
+    const box = spec.partBox;
+    const added = hideIt ? r.polys.flatMap((p) => {
+      const q = { ...p, hide: true };
+      if (!box || p.deco) return [q];
+      const c = clipRect(q, box.x0, box.y0, box.x1, box.y1);
+      return c.pts.length >= 3 && polyAreaOf(c.pts) >= 0.01 ? [c] : [];
+    }) : r.polys;
     if (hideIt) for (const p of added) hiddenParts.add(p);
     polys.push(...added);
     if (r.windows && !hideIt) windows.push(...r.windows);

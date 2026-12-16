@@ -3,7 +3,7 @@ import { rocket, tracks, monsterTruck } from '../skins';
 import type { CarPoly } from '../types';
 import { crew, dims, dragonHead, quadruped, saddle } from '../critters';
 import { figure } from '../rider';
-import { group, o, solid } from './util';
+import { clipRect, group, o, solid } from './util';
 
 /** Paper lantern hanging from a pole. */
 const lantern = (x: number, y: number, s = 1): CarPoly[] => [
@@ -124,7 +124,22 @@ export const CNY = group('cny', [
     },
   }],
   ['chinese-dragon', 'Chinese Dragon', 'Довгий східний дракон із вусами. Дихає полум\'ям.', 'creature', ['#d82a2a', '#ffc828'], {
-    o: o({ neck: 'raptor', len: 1.3, wheel: 0.8 }), parts: ['plates', 'tail', 'mohawk'], noLights: true, hideParts: true,
+    o: o({ neck: 'raptor', len: 1.3, wheel: 0.8 }), parts: ['plates', 'mohawk'], noLights: true, hideParts: true,
+    // The tail wags like the 'tail' part's, but on the tube the skin draws (the part hangs a triangle lower).
+    links: (f) => [{
+      at: [f.tail.x + 0.2, -0.78], swing: [-24, 24], spring: 8, density: 0.9, art: [],
+      hit: [poly([[f.tail.x + 0.25, -0.97], [f.tail.x + 0.25, -0.6], [f.tail.x - 0.95, -0.78]], 'body')],
+      take: (x) => x < f.tail.x - 0.08,
+    }],
+    // The body is a tube rolling in waves, standing on a wheel in each loop: solid along the top and down through
+    // each loop, not the frame's slab, which also fills the empty belly between the loops.
+    hull: (f) => {
+      const [slab] = f.polys.filter((p) => !p.deco);
+      return [
+        clipRect(slab, -Infinity, -Infinity, Infinity, -0.4),
+        ...f.wheels.map((w) => clipRect(slab, w.x - 0.54, -0.4, w.x + 0.54)),
+      ];
+    },
     // the fire leaves the open jaws
     gun: () => ({ at: [[2.3, -0.82]], aim: 4 }),
     // the player rides high on the hump between the loops

@@ -94,6 +94,9 @@ export const SOCCER = group('soccer', [
   ['soccer-shoe', 'Soccer Shoe', 'Бутса на роликах: шнурки, шипи і удар з розгону.', 'sports', ['#1a1a1a', '#ffffff'], {
     // A real boot silhouette on small roller wheels: tall ankle shaft around the rider, instep with laces sloping to the toe.
     o: o({ wheel: 0.75, len: 0.82 }), parts: ['hump'], noLights: true, hideParts: true, hideWheels: [0, 1],
+    // The boot starts at the heel, just behind the ankle: the hump is cut there. (The frame's slab is left whole: the
+    // shoe's launch balance, its wheelie, depends on that rear mass.)
+    partBox: { x0: -1.1 },
     skin: (f) => {
       // a short heel: the boot ends just behind the ankle the rider sits in
       const g = f.wheels[0].y + f.wheels[0].r, sole = g - 0.5, hx = f.head.x, heel = Math.max(f.tail.x, hx - 0.8);

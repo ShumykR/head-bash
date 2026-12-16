@@ -192,6 +192,11 @@ export const HALLOWEEN = group('halloween', [
   ['skeletal-ride', 'Skeletal Ride', 'Скелет звіра на колесах: рогатий череп, хребет із шипами, хвіст із кісток.', 'buggy', ['#c8d8f0', '#3a4a8a'], {
     // After Drive Ahead's Skeletal Ride: a pale-blue beast skeleton (horned skull, spiked tail) on spoked wheels.
     o: o({ mat: 'bone', rim: 'spokes', wheel: 0.78 }), parts: ['skull'], hideParts: true,
+    // The cage's rear upright is a tall bar; the skeleton's spine behind the driver is lower.
+    hull: (f) => {
+      const [bone, post, ...rest] = f.polys.filter((p) => !p.deco);
+      return [bone, clipRect(post, -Infinity, -0.6), ...rest];
+    },
     skin: (f) => {
       const rw = f.wheels[0], fw = f.wheels[f.wheels.length - 1];
       const sp = (t: number): [number, number] => [rw.x - 0.15 + t * (fw.x - rw.x + 0.25), -0.3 - Math.sin(t * Math.PI) * 0.1];

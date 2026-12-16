@@ -195,7 +195,13 @@ export const DOME = group('dome', [
     ],
   }],
   ['tow-truck', 'Tow Truck', 'Евакуатор із гаком на тросі: чіпляє суперника й тягне до себе.', 'truck', ['#f0a020', '#2a2a2a'], {
-    o: o({ wheels: 2 }), parts: ['crane'], hideParts: true,
+    o: o({ wheels: 2 }), hideParts: true,
+    // The boom is the yellow truss the skin draws, leaning up and back over the cab-less deck (the 'crane' part
+    // leaned the other way, forward, so what you hit was not what you saw).
+    hull: (f) => [
+      ...f.polys.filter((p) => !p.deco),
+      { ...seg([f.deck.x1 - 0.1, f.deck.y - 0.1], [f.deck.x0 - 0.1, f.deck.y - 1.1], 0.24, 'scoop', { density: 0.4 }), deco: false },
+    ],
     // A real hook on a cable: it swings behind the truck and clouts whoever tailgates.
     flail: { from: [-2.05, -1.22], len: 0.75, r: 0.24, look: 'anchor' },
     skin: (f) => {

@@ -367,6 +367,8 @@ export const TOYS = group('toys', [
   }],
   ['school-racer', 'School Racer', 'Шкільний автобус із ракетним двигуном.', 'bus', ['#ffc020', '#1a1a1a'], {
     parts: ['booster'], speed: 1.1, hideParts: true,
+    // the booster's block is as tall as the bus; the skin draws only the exhaust tank, from y -0.3 down
+    partBox: { y0: -0.32 },
     skin: (f) => [
       tank(f.tail.x - 0.5, f.tail.x + 0.3, -0.3, 0.22, 'chrome'), rr(f.tail.x - 0.6, -0.42, f.tail.x - 0.45, -0.18, 0.03, 'red'),
       ...boxy(f, { slope: 0.15, slopeH: 0.5, round: 0.1, win: 5, winX: [f.tail.x + 0.15, f.nose.x - 0.4], winY: [f.roof.y + 0.12, f.roof.y + 0.45] }),
