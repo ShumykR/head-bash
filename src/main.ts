@@ -11,7 +11,7 @@ import { Bot } from './ai/bot';
 import { audio } from './audio/audio';
 import { music } from './audio/music';
 import { Menu, Mode } from './ui/menu';
-import { loadSettings, saveSettings } from './ui/settings';
+import { carPoolOf, loadSettings, saveSettings } from './ui/settings';
 import { NetLog, copyText } from './net/netlog';
 import { setupPwa } from './ui/pwa';
 import { NetSession } from './net/session';
@@ -409,7 +409,8 @@ async function boot() {
       cars: [CAR_BY_ID[settings.p1] ?? CARS[0], CAR_BY_ID[settings.p2] ?? CARS[1]],
       maps: map ? [map] : MAPS,
       randomMaps: !map,
-      randomCars: settings.randomCars,
+      randomPlayers: settings.random,
+      carPools: [carPoolOf(settings, 0, CARS), carPoolOf(settings, 1, CARS)],
       carPool: CARS,
       target: settings.target,
       roundTime: settings.roundTime,
@@ -679,7 +680,7 @@ async function boot() {
     settings.map = q.get('map') ?? settings.map;
     if (q.get('time')) settings.roundTime = Number(q.get('time'));
     if (q.get('target')) settings.target = Number(q.get('target'));
-    if (q.has('randomcars')) settings.randomCars = q.get('randomcars') !== '0';
+    if (q.has('randomcars')) settings.random = [q.get('randomcars') !== '0', q.get('randomcars') !== '0'];
     mode = q.get('mode') === 'bot' ? 'bot' : 'pvp';
     startMatch();
   } else {

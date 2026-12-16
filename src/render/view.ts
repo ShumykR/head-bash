@@ -1,7 +1,7 @@
 import { Application, Container, Sprite, TilingSprite, Graphics, Texture } from 'pixi.js';
 import { Vec2 } from 'planck';
 import { ART_PPM, CAR_PPM } from '../physics/constants';
-import type { Game, GameEvent } from '../game/game';
+import { randomPlayers, type Game, type GameEvent } from '../game/game';
 import type { Car } from '../cars/car';
 import type { CarDef, CarPalette, CarPoly, Gait, ProjectileKind } from '../cars/types';
 import { carPalette, driverPalette, generateAmmoGrid, generateBackGrid, generateCarGrid, generateHeadGrid, generateGaitGrids, generatePoseGrids, generateLinkGrid, generateRiderGrid, generateWheelGrid, riderPalette, tone, wheelPalette } from '../cars/sprite';
@@ -647,7 +647,7 @@ export class GameView {
     switch (e.type) {
       case 'roundStart':
         this.buildRound();
-        this.setCenter(`РАУНД ${e.round}`, 1.2, g.cfg.randomCars ? `${g.cars[0].def.name}  vs  ${g.cars[1].def.name}` : e.map.name);
+        this.setCenter(`РАУНД ${e.round}`, 1.2, randomPlayers(g.cfg).some(Boolean) ? `${g.cars[0].def.name}  vs  ${g.cars[1].def.name}` : e.map.name);
         break;
       case 'countdown':
         this.setCenter(String(e.n), 0.9);

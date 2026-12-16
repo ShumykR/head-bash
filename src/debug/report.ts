@@ -1,5 +1,5 @@
 import type { Body } from 'planck';
-import type { Game, GameEvent } from '../game/game';
+import { randomPlayers, type Game, type GameEvent } from '../game/game';
 import type { Car } from '../cars/car';
 
 /**
@@ -224,7 +224,7 @@ export function buildReport(game: Game, rec: FlightRecorder | null, ctx: ReportC
       seed: game.cfg.seed ?? null,
       rngState: g.rngState,
       randomMaps: game.cfg.randomMaps,
-      randomCars: !!game.cfg.randomCars,
+      randomCars: randomPlayers(game.cfg).some(Boolean),
     },
     game: {
       phase: game.phase,

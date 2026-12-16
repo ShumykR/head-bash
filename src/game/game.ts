@@ -106,6 +106,10 @@ const TOW_REEL = 5, TOW_MIN = 2.2;
 /** A rope between two cars (tow hook). */
 export interface Tether { joint: Joint; a: number; b: number; t: number }
 
+/** Which players get a random car each round. */
+export const randomPlayers = (cfg: Pick<GameConfig, 'randomCars' | 'randomPlayers'>): [boolean, boolean] =>
+  cfg.randomPlayers ?? (cfg.randomCars ? [true, true] : [false, false]);
+
 export interface GameConfig {
   cars: [CarDef, CarDef];
   /** Map pool; a random one is picked each round when `randomMaps` is set. */
@@ -115,6 +119,10 @@ export interface GameConfig {
   randomCars?: boolean;
   /** Car pool for random cars (defaults to the two chosen cars). */
   carPool?: CarDef[];
+  /** Per player: random car every round (overrides `randomCars`), so one player can drive a fixed car. */
+  randomPlayers?: [boolean, boolean];
+  /** Per player: the set the random cars come from (overrides `carPool`). */
+  carPools?: [CarDef[] | undefined, CarDef[] | undefined];
   target: number;
   roundTime: number;
   seed?: number;
@@ -226,15 +234,18 @@ export class Game {
       this.mapIndex = next;
     }
     this.map = this.cfg.maps[this.mapIndex];
-    if (this.cfg.randomCars && this.cfg.carPool?.length) {
-      const pool = this.cfg.carPool;
-      const pick = (avoid?: CarDef) => {
+    const rnd = randomPlayers(this.cfg);
+    const pools = [0, 1].map((p) => this.cfg.carPools?.[p]?.length ? this.cfg.carPools[p]! : this.cfg.carPool ?? []);
+    if (rnd.some((r, p) => r && pools[p].length)) {
+      const pick = (pool: CarDef[], avoid?: CarDef) => {
         let c = pool[Math.floor(this.rand() * pool.length)];
         if (avoid && pool.length > 1 && c.id === avoid.id) c = pool[(pool.indexOf(c) + 1) % pool.length];
         return c;
       };
-      const a = pick();
-      this.roundCars = [a, pick(a)];
+      // Player 0 first, then player 1 (not the same car as the opponent): the draw order is part of the netcode.
+      const a = rnd[0] && pools[0].length ? pick(pools[0]) : this.cfg.cars[0];
+      const b = rnd[1] && pools[1].length ? pick(pools[1], a) : this.cfg.cars[1];
+      this.roundCars = [a, b];
     } else this.roundCars = [...this.cfg.cars];
     this.world = new World({ gravity: new Vec2(0, this.map.gravity ?? DEFAULT_GRAVITY) });
     this.wireWorld();

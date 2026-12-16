@@ -7,7 +7,7 @@ import { altPalette, PLAYER_COLORS } from '../render/view';
 import { audio } from '../audio/audio';
 import { music } from '../audio/music';
 import type { BotLevel } from '../ai/bot';
-import type { Settings } from './settings';
+import { carPoolOf, type Settings } from './settings';
 import { mapThumb } from './thumbs';
 import { abilityBlurb, abilityLabel, abilityOf } from '../game/abilities';
 import { button, el, statBars, titleCanvas } from './dom';
@@ -142,7 +142,9 @@ export class Menu {
     };
     mk('Очок до перемоги', [3, 5, 7, 10], this.settings.target, String, (v) => (this.settings.target = v));
     mk('Час раунду', [30, 45, 60, 90], this.settings.roundTime, (v) => `${v}с`, (v) => (this.settings.roundTime = v));
-    mk('Випадкові авто щораунду', [1, 0], this.settings.randomCars ? 1 : 0, (v) => (v ? 'так' : 'ні'), (v) => (this.settings.randomCars = !!v));
+    mk('Випадкові авто · гравець 1', [1, 0], this.settings.random[0] ? 1 : 0, (v) => (v ? 'так' : 'ні'), (v) => (this.settings.random = [!!v, this.settings.random[1]]));
+    mk('Випадкові авто · гравець 2 / бот', [1, 0], this.settings.random[1] ? 1 : 0, (v) => (v ? 'так' : 'ні'), (v) => (this.settings.random = [this.settings.random[0], !!v]));
+    s.appendChild(el('div', 'hint', 'Набір авто для випадкового вибору — на екрані «Обери авто» (кнопка «набір»).'));
     mk('Звук', [1, 0], audio.muted ? 0 : 1, (v) => (v ? 'увімк' : 'вимк'), (v) => audio.setMuted(!v));
     mk('Музика', [1, 0], music.enabled ? 1 : 0, (v) => (v ? 'увімк' : 'вимк'), (v) => music.setEnabled(!!v));
     mk('Дебаг-кнопки (🐞 📍 📝)', [1, 0], this.settings.debugButtons ? 1 : 0, (v) => (v ? 'показані' : 'сховані'), (v) => { this.settings.debugButtons = !!v; this.settings.debugChosen = true; });
@@ -222,6 +224,22 @@ export class Menu {
         },
       });
     };
+    const pickSet = (p: 0 | 1) => {
+      const selection = new Set(carPoolOf(this.settings, p, CARS).map((c) => c.id));
+      this.overlay = openCarBrowser(this.root, {
+        title: `${p === 0 ? 'ГРАВЕЦЬ 1' : mode === 'bot' ? 'БОТ' : 'ГРАВЕЦЬ 2'} · набір для випадкових авто`,
+        mode: 'set',
+        color: PLAYER_COLORS[p],
+        selection,
+        onClose: () => {
+          this.overlay = null;
+          // nothing chosen would leave no car to draw: that means all of them; all chosen is stored as "no limit"
+          this.settings.carSet[p] = selection.size === 0 || selection.size >= CARS.length ? null : [...selection];
+          this.hooks.settingsChanged();
+          renderAll();
+        },
+      });
+    };
     const render = (p: number) => {
       const def = cur[p];
       const panel = panels[p];
@@ -257,6 +275,19 @@ export class Menu {
       info.appendChild(statBars(def));
       panel.appendChild(info);
       const row = el('div', 'row panel-actions');
+      const rnd = this.settings.random[p];
+      panel.classList.toggle('random', rnd);
+      const toggle = button(rnd ? '🎲 щораунду: так' : '🎲 щораунду: ні', `small ${rnd ? 'on' : ''}`, () => {
+        const r: [boolean, boolean] = [...this.settings.random];
+        r[p] = !r[p];
+        this.settings.random = r;
+        this.hooks.settingsChanged();
+        render(p);
+      });
+      toggle.title = 'Нове випадкове авто цьому гравцеві кожного раунду';
+      const n = carPoolOf(this.settings, p as 0 | 1, CARS).length;
+      const setBtn = button(`⚙ набір ${this.settings.carSet[p] ? `${n}` : 'усі'}`, 'small', () => pickSet(p as 0 | 1));
+      setBtn.title = 'З яких авто обиратиметься випадкове: можна лишити лише потрібні колекції або виключити зайві';
       row.append(
         button('☰ усі авто', 'small', () => pickFromGarage(p)),
         button('🎲', 'small', () => {
@@ -264,28 +295,21 @@ export class Menu {
           cur[p] = list[Math.floor(Math.random() * list.length)];
           renderAll();
         }),
+        toggle,
+        ...(rnd ? [setBtn] : []),
       );
       panel.appendChild(row);
       const list = pool(p);
-      panel.appendChild(el('div', 'counter', `${list.indexOf(def) + 1} / ${list.length}`));
+      panel.appendChild(rnd
+        ? el('div', 'counter random-note', `🎲 щораунду нове авто · набір: ${n}`)
+        : el('div', 'counter', `${list.indexOf(def) + 1} / ${list.length}`));
     };
     const renderAll = () => { render(0); render(1); };
     renderAll();
     s.appendChild(wrap);
-    const syncRandom = () => wrap.classList.toggle('random-cars', this.settings.randomCars);
-    syncRandom();
     const foot = el('div', 'row foot');
-    const toggle = button(this.settings.randomCars ? '🎲 щораунду: так' : '🎲 щораунду: ні', `small ${this.settings.randomCars ? 'on' : ''}`, () => {
-      this.settings.randomCars = !this.settings.randomCars;
-      this.hooks.settingsChanged();
-      toggle.textContent = this.settings.randomCars ? '🎲 щораунду: так' : '🎲 щораунду: ні';
-      toggle.classList.toggle('on', this.settings.randomCars);
-      syncRandom();
-    });
-    toggle.title = 'Нове випадкове авто кожному гравцю кожного раунду';
     foot.append(
       button('◀ меню', '', () => this.hooks.toMenu(), 'back'),
-      toggle,
       button('далі ▶', 'primary', () => commit()),
     );
     s.appendChild(foot);

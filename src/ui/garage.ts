@@ -21,8 +21,10 @@ export function carThumb(def: CarDef, color: string, flip = false): string {
 
 export interface BrowserOpts {
   title: string;
-  /** browse: tap opens details. pick: tap chooses the car. */
-  mode: 'browse' | 'pick';
+  /** browse: tap opens details. pick: tap chooses the car. set: tap adds the car to / takes it out of a set (`selection`). */
+  mode: 'browse' | 'pick' | 'set';
+  /** Set mode: the ids in the set; the browser edits it in place. */
+  selection?: Set<string>;
   color: string;
   selected?: string;
   filter?: CarFilter;
@@ -77,6 +79,16 @@ export function openCarBrowser(host: HTMLElement, o: BrowserOpts): CarBrowser {
   for (const c of CATEGORIES) addChip(c.id, `${c.icon} ${c.name}`);
   root.appendChild(chips);
 
+  const sel = o.selection ?? new Set<string>();
+  // Set mode: take in / drop out everything the filters show (a whole collection, a search result).
+  const bulk = el('div', 'garage-bulk');
+  if (o.mode === 'set') {
+    bulk.append(
+      button('✓ усі показані', 'small', () => { for (const c of list) sel.add(c.id); refresh(true); }),
+      button('✗ жодного з показаних', 'small', () => { for (const c of list) sel.delete(c.id); refresh(true); }),
+    );
+    root.appendChild(bulk);
+  }
   const grid = el('div', 'garage-grid');
   root.appendChild(grid);
   const empty = el('div', 'garage-empty', 'Нічого не знайдено. Спробуй іншу назву або категорію.');
@@ -101,14 +113,15 @@ export function openCarBrowser(host: HTMLElement, o: BrowserOpts): CarBrowser {
   }, { root: grid, rootMargin: '200px' });
 
   let list: CarDef[] = [];
-  const refresh = () => {
+  const refresh = (keepScroll = false) => {
+    const top = grid.scrollTop;
     list = filterCars(CARS, f);
     for (const [id, c] of chipEls) c.classList.toggle('on', (f.cat ?? 'all') === id);
     chipEls.get(f.cat ?? 'all')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
     io.disconnect();
     grid.innerHTML = '';
     for (const def of list) {
-      const card = el('button', `gcar ${def.id === o.selected ? 'on' : ''}`);
+      const card = el('button', `gcar ${o.mode === 'set' ? (sel.has(def.id) ? 'on in' : 'out') : def.id === o.selected ? 'on' : ''}`);
       card.dataset.id = def.id;
       const img = el('img');
       img.alt = def.name;
@@ -122,7 +135,13 @@ export function openCarBrowser(host: HTMLElement, o: BrowserOpts): CarBrowser {
       card.addEventListener('click', () => {
         audio.unlock();
         audio.click();
-        if (o.mode === 'pick') {
+        if (o.mode === 'set') {
+          if (sel.has(def.id)) sel.delete(def.id); else sel.add(def.id);
+          card.classList.toggle('on', sel.has(def.id));
+          card.classList.toggle('in', sel.has(def.id));
+          card.classList.toggle('out', !sel.has(def.id));
+          count();
+        } else if (o.mode === 'pick') {
           o.onPick?.(def);
           api.close();
         } else showDetail(def);
@@ -130,10 +149,16 @@ export function openCarBrowser(host: HTMLElement, o: BrowserOpts): CarBrowser {
       grid.appendChild(card);
       io.observe(card);
     }
-    grid.scrollTop = 0;
+    grid.scrollTop = keepScroll ? top : 0;
     empty.style.display = list.length ? 'none' : 'block';
-    // count, then the badge legend
-    foot.innerHTML = `${list.length} з ${CARS.length} авто <span class="gcar-legend">${Object.values(ABILITY_TYPES).map((t) => `<i style="background:${t.color}">${t.icon}</i>${t.name}`).join(' ')}</span>`;
+    count();
+  };
+  // count, then the badge legend
+  const count = () => {
+    const legend = `<span class="gcar-legend">${Object.values(ABILITY_TYPES).map((t) => `<i style="background:${t.color}">${t.icon}</i>${t.name}`).join(' ')}</span>`;
+    foot.innerHTML = o.mode === 'set'
+      ? `<b>у наборі ${sel.size} з ${CARS.length}</b> · показано ${list.length} ${legend}`
+      : `${list.length} з ${CARS.length} авто ${legend}`;
   };
 
   // Details card (browse mode)
@@ -230,7 +255,6 @@ export function openCarBrowser(host: HTMLElement, o: BrowserOpts): CarBrowser {
   host.appendChild(root);
   refresh();
   // Scroll the selected car into view.
-  const sel = grid.querySelector('.gcar.on') as HTMLElement | null;
-  sel?.scrollIntoView({ block: 'center' });
+  (grid.querySelector('.gcar.on') as HTMLElement | null)?.scrollIntoView({ block: 'center' });
   return api;
 }

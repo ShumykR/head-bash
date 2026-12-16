@@ -87,6 +87,21 @@ describe('random cars each round', () => {
     }
     expect(seen.size).toBeGreaterThan(4);
   }, 30000); // builds sixteen random cars: ~3 s here, over the 5 s default on a slow CI runner
+  it('randomises only the players who asked for it, each from their own set', () => {
+    const setA = CARS.slice(10, 14), setB = CARS.slice(20, 23);
+    const g = new Game({ cars: [CARS[2], CARS[3]], maps: [MAPS[0]], randomMaps: false, randomPlayers: [false, true], carPools: [undefined, setB], carPool: CARS, target: 99, roundTime: 60, seed: 5 });
+    for (let r = 0; r < 6; r++) {
+      expect(g.cars[0].def.id).toBe(CARS[2].id); // player 1 keeps the chosen car
+      expect(setB.map((c) => c.id)).toContain(g.cars[1].def.id);
+      g.kill(1, 'fall');
+      let started = false;
+      g.on((e) => { if (e.type === 'roundStart') started = true; });
+      while (!started) g.step();
+    }
+    const h = new Game({ cars: [CARS[2], CARS[3]], maps: [MAPS[0]], randomMaps: false, randomPlayers: [true, true], carPools: [setA, setB], carPool: CARS, target: 99, roundTime: 60, seed: 5 });
+    expect(setA.map((c) => c.id)).toContain(h.cars[0].def.id);
+    expect(setB.map((c) => c.id)).toContain(h.cars[1].def.id);
+  }, 30000);
   it('keeps the chosen cars when off', () => {
     const g = new Game({ cars: [CARS[2], CARS[3]], maps: [MAPS[0]], randomMaps: false, target: 99, roundTime: 60, seed: 3 });
     g.kill(1, 'fall');

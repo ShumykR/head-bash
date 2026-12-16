@@ -120,8 +120,12 @@ html, body {
 .logo .ptitle + .ptitle { margin-top: -18px; }
 
 /* random-cars mode: the chosen cars are only a hint, show it */
-.cars-wrap.random-cars .car-panel { opacity: .45; }
-.cars-wrap.random-cars::after { content: 'Авто обиратимуться випадково кожного раунду'; position: absolute; left: 50%; top: 46%; transform: translateX(-50%); background: var(--gold); color: #2a1a08; font-weight: 800; padding: 6px 12px; border: 3px solid #0c0914; border-radius: 6px; font-size: 13px; pointer-events: none; }
+.car-panel.random .preview, .car-panel.random .car-info { opacity: .45; }
+.random-note { background: var(--gold); color: #2a1a08; font-weight: 800; padding: 4px 10px; border: 3px solid #0c0914; border-radius: 6px; font-size: 12px; text-align: center; }
+/* set mode of the garage: cars in the set are lit, the others dimmed */
+.garage-bulk { display: flex; gap: 6px; flex-shrink: 0; }
+.garage.set .gcar.out { opacity: .38; }
+.garage.set .gcar.in::before { content: '✓'; position: absolute; top: 3px; left: 3px; background: var(--gold); color: #2a1a08; font-weight: 900; font-size: 11px; line-height: 1; padding: 2px 4px; border-radius: 3px; z-index: 1; }
 .cars-wrap { position: relative; }
 
 /* ---------- car select: collection filter + actions ---------- */
