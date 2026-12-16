@@ -4,7 +4,7 @@ import { bike, boxy, fenders, rocket, sedan, tracks, truckCab } from '../skins';
 import type { CarMat, CarPoly, Pt } from '../types';
 import type { Frame } from '../factory';
 import { quadruped, steed } from '../critters';
-import { group, o } from './util';
+import { clipRect, group, o } from './util';
 
 const hidden = (p: CarPoly): CarPoly => ({ ...p, hide: true });
 
@@ -388,6 +388,10 @@ export const WINTER = group('winter', [
   ['caterdog', 'Caterdog', 'Робопес-гусениця на широких траках.', 'creature', ['#c0c8d0', '#3a8ad8'], {
     drive: 'tracks',
     o: o({ len: 1.3, mat: 'metal' }), parts: ['tail', 'ears'], noLights: true, hideParts: true, glide: 0.82,
+    // The neck is the slanted grey tube the skin draws up to the head (the frame's neck is a fatter wedge).
+    neckHit: (_f, old) => [seg([0.8, -0.4], [1.2, -0.8], 0.24, 'metal'), old[1]],
+    // and the barrel ends at x 1.0, short of the frame's slab
+    hull: (f) => f.polys.filter((p) => !p.deco).map((p) => clipRect(p, -Infinity, -Infinity, 1.02)),
     skin: (f) => [
       // track loop under a robot dog
       // (running gear: the game draws the belt live round the road wheels, its lugs running)

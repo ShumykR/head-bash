@@ -285,6 +285,11 @@ export const TOYS = group('toys', [
   }],
   ['rocket-board', 'Rocket Board', 'Скейт-ракета: дошка, двигун і ніякого здорового глузду.', 'rocket', ['#ff8a1a', '#2a2a2a'], {
     s: 0.9, parts: ['booster'], hideParts: true,
+    // The frame's slab is as tall as the rocket all along; ahead of the rider the skin is only the thin deck.
+    hull: (f) => {
+      const [slab, ...rest] = f.polys.filter((p) => !p.deco);
+      return [clipRect(slab, -Infinity, -Infinity, 0.3), clipRect(slab, 0.3, -0.07), ...rest];
+    },
     fx: (f) => [{ kind: 'flame', at: [f.tail.x - 0.32, f.wheels[0].y - f.wheels[0].r - 0.18], dir: 180, size: 0.12 }],
     // A skateboard with a rocket strapped on: the deck and trucks are the car, the rocket sits behind the rider.
     skin: (f) => {

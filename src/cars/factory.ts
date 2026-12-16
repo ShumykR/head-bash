@@ -1094,6 +1094,8 @@ export interface CarSpec {
   axles?: number[];
   /** With a skin: replaces the frame's collision polygons (still invisible) with ones that follow what the skin draws. */
   hull?: (f: Frame) => CarPoly[];
+  /** With a skin: replaces the collision shapes of the frame's neck-and-head limb (given the old ones), where the skin draws the neck elsewhere. */
+  neckHit?: (f: Frame, old: CarPoly[]) => CarPoly[];
   /** With a skin: the bolted-on parts hidden under it are cut to this box (frame coordinates, open sides left out), where they stick out past the drawing. */
   partBox?: { x0?: number; y0?: number; x1?: number; y1?: number };
   /** With a skin: also hide the bolted-on parts (the skin draws them itself). 'all' hides the horns too (the skin must draw them in the same place). */
@@ -1155,6 +1157,7 @@ export function buildCar(spec: CarSpec): CarDef {
     f.wheels = f.wheels.map((w) => ({ ...w, y: +(g - w.r).toFixed(3), hidden: true }));
   }
   if (spec.head) { const [hx, hy] = spec.head(f); f.head = { ...f.head, x: hx, y: hy }; }
+  if (spec.neckHit && f.limbs?.length) f.limbs = [{ ...f.limbs[0], hit: spec.neckHit(f, f.limbs[0].hit ?? []) }, ...f.limbs.slice(1)];
   // A rider astride a bike sits up on it: the helmet rides a body's height above the seat.
   const bikeLike = spec.frame === 'bike' || spec.frame === 'trike';
   if (bikeLike && !spec.rider) f.head = { ...f.head, y: +(f.head.y - BIKE_SIT).toFixed(3) };
