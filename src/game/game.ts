@@ -829,12 +829,16 @@ export class Game {
         break;
       }
       case 'scoop':
+        // the arm swings up and back: front hinged pieces (boom, stick) lift
+        this.swingLinks(car, 1, -car.facing * 7);
         if (this.reach(car, foe, 1, 3.2)) {
           foe.kick(-dirX * 7.5, -13);
           this.emitHit(car, foe);
         }
         break;
       case 'tailwhip':
+        // the tail lashes up off the ground and springs back
+        this.swingLinks(car, -1, car.facing * 9);
         if (this.reach(car, foe, -1, 3.6)) {
           foe.kick(-dirX * 13, -5);
           this.emitHit(car, foe);
@@ -985,6 +989,16 @@ export class Game {
     const pos = car.position;
     const moved = kind === 'blink' || kind === 'swap' || kind === 'recall' || kind === 'shadowstep';
     this.emit({ type: 'ability', player: p, kind, x: pos.x, y: pos.y, from: moved ? from : undefined, ab, surprise: surprise || undefined });
+  }
+
+  /** Spin the hinged pieces at the front (side 1) or the back (side -1) of a car: a visible swing of an arm or a tail. */
+  private swingLinks(car: Car, side: 1 | -1, spin: number) {
+    const lds = car.def.links ?? [];
+    const w = car.chassis.getAngularVelocity();
+    lds.forEach((ld, i) => {
+      if (ld.trim || ld.spin || !car.links[i] || (ld.at[0] >= 0) !== (side > 0)) return;
+      car.links[i].setAngularVelocity(w + spin);
+    });
   }
 
   /** Is the other car within `range` of this car's front (side 1) or back (side -1)? */

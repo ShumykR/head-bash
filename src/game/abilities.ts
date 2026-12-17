@@ -438,9 +438,3 @@ export function abilityHint(a: AbilityDef): string {
   return KIND_HINT[a.kind];
 }
 
-/** Label over a car hit by an effect: what is happening to it right now. */
-export const EFFECT_HINT: Partial<Record<string, string>> = {
-  freeze: 'заморожено!', stun: 'оглушено!', lift: 'в повітрі!', pull: 'тягне!', web: 'у павутині!', confuse: 'ліво ↔ право!',
-  stasis: 'стазис!', slow: 'липне!', flat: 'шини пробито!', spring: 'пружина!', burn: 'обпікся!', tether: 'на тросі!',
-  slip: 'закрутило!', medkit: 'аптечка врятувала!', reflect: 'відбито!',
-};
