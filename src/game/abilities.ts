@@ -9,26 +9,26 @@ export interface AbilityInfo {
 }
 
 export const ABILITY_INFO: Record<AbilityKind, AbilityInfo> = {
-  jump: { name: 'Стрибок', icon: '⤊', cd: 2.6, blurb: 'Підкидає авто вгору — стрибни суперникові на голову.' },
+  jump: { name: 'Стрибок', icon: '⏫', cd: 2.6, blurb: 'Підкидає авто вгору — стрибни суперникові на голову.' },
   stomp: { name: 'Приземлення', icon: '🦶', cd: 4.2, blurb: 'Стрибок, а при приземленні — ударна хвиля.' },
   bounce: { name: 'Гума', icon: '🟢', cd: 6, blurb: 'Три секунди корпус гумовий: відскакує від усього.' },
   rear: { name: 'Дибки', icon: '🐴', cd: 2.4, blurb: 'Задирає передок і б\'є ним згори.' },
   surprise: { name: 'Сюрприз', icon: '🎁', cd: 3.6, blurb: 'Випадкова дія: стрибок, щит, портал, хвиля чи вибуховий подарунок.' },
   ollie: { name: 'Олі', icon: '🛹', cd: 1.1, blurb: 'Низький швидкий стрибок, майже без перезарядки.' },
   pounce: { name: 'Кидок', icon: '🐾', cd: 3.2, blurb: 'Стрибок просто на суперника.' },
-  hydraulics: { name: 'Гідравліка', icon: '〰️', cd: 4, blurb: 'Три підскоки поспіль на гідравліці.' },
-  backflip: { name: 'Бекфліп', icon: '↺', cd: 3, blurb: 'Стрибок із сальто назад — задні колеса летять суперникові в голову.' },
+  hydraulics: { name: 'Гідравліка', icon: '↕️', cd: 4, blurb: 'Три підскоки поспіль на гідравліці.' },
+  backflip: { name: 'Бекфліп', icon: '🤸', cd: 3, blurb: 'Стрибок із сальто назад — задні колеса летять суперникові в голову.' },
   moonjump: { name: 'Місячний стрибок', icon: '🌙', cd: 4.5, blurb: 'Стрибок і дві з половиною секунди місячної гравітації.' },
   nitro: { name: 'Нітро', icon: '🔥', cd: 3.2, blurb: 'Реактивний ривок уперед по напрямку корпусу.' },
   drs: { name: 'DRS', icon: '🏎️', cd: 6, blurb: 'Кілька секунд вища максимальна швидкість і тяга.' },
-  dash: { name: 'Таран', icon: '➤', cd: 3, blurb: 'Різкий ривок уперед, щоб протаранити суперника.' },
+  dash: { name: 'Таран', icon: '💨', cd: 3, blurb: 'Різкий ривок уперед, щоб протаранити суперника.' },
   sting: { name: 'Жало', icon: '🐝', cd: 3.6, blurb: 'Ривок; якщо влучиш у суперника — він заклякне від розряду.' },
   gore: { name: 'Роги', icon: '🦏', cd: 3.6, blurb: 'Ривок; суперника, в якого влучиш, підкидає вгору.' },
   flip: { name: 'Перекидання', icon: '🪲', cd: 4, blurb: 'Ривок; суперника, в якого влучиш, перевертає.' },
   bump: { name: 'Бамс', icon: '🎪', cd: 3, blurb: 'Ривок; суперник відлітає, як від гумового бампера.' },
   bite: { name: 'Хватка', icon: '🦈', cd: 3.8, blurb: 'Ривок; схопленого суперника жбурляє собі за спину.' },
   frenzy: { name: 'Шал', icon: '🐟', cd: 3.8, blurb: 'Три короткі ривки поспіль.' },
-  slide: { name: 'Ковзання', icon: '🐧', cd: 5, blurb: 'Поштовх і дві секунди ковзання без тертя.' },
+  slide: { name: 'Ковзання', icon: '⛸️', cd: 5, blurb: 'Поштовх і дві секунди ковзання без тертя.' },
   rocketfist: { name: 'Ракетний удар', icon: '🥊', cd: 3.2, blurb: 'Блискавичний ракетний ривок: хто під кулак потрапить — відлітає далеко назад.' },
   punch: { name: 'Удар', icon: '👊', cd: 3, blurb: 'Миттєвий удар перед собою: суперника відкидає далеко вбік.' },
   kick: { name: 'Удар ногою', icon: '👟', cd: 2.8, blurb: 'Підбиває суперника й м\'ячі поперед себе вгору.' },
@@ -36,7 +36,7 @@ export const ABILITY_INFO: Record<AbilityKind, AbilityInfo> = {
   tailwhip: { name: 'Хвіст', icon: '🦕', cd: 2.8, blurb: 'Удар хвостом назад: б\'є того, хто позаду.' },
   slam: { name: 'Ударна хвиля', icon: '💥', cd: 4.5, blurb: 'Удар об землю відкидає все навколо. У повітрі — пікірування.' },
   puff: { name: 'Надутися', icon: '🐡', cd: 5, blurb: 'Хвиля навколо і секунда невразливості.' },
-  roar: { name: 'Рик', icon: '📣', cd: 4.5, blurb: 'Звукова хвиля відштовхує суперника.' },
+  roar: { name: 'Рик', icon: '🦖', cd: 4.5, blurb: 'Звукова хвиля відштовхує суперника.' },
   discharge: { name: 'Розряд', icon: '⚡', cd: 4.5, blurb: 'Розряд навколо: суперник поряд на мить глухне.' },
   howl: { name: 'Виття', icon: '🐺', cd: 6, blurb: 'Суперник поблизу дві секунди їде навпаки: ліво стає правом.' },
   stasis: { name: 'Стазис', icon: '🔷', cd: 6, blurb: 'Суперник поблизу завмирає в повітрі на секунду.' },
@@ -54,7 +54,7 @@ export const ABILITY_INFO: Record<AbilityKind, AbilityInfo> = {
   swap: { name: 'Обмін', icon: '🔄', cd: 7, blurb: 'Міняється з суперником місцями.' },
   recall: { name: 'Петля часу', icon: '⏪', cd: 6, blurb: 'Повертається туди, де був дві секунди тому.' },
   charge: { name: 'Атака', icon: '🐎', cd: 4.5, blurb: 'Коні зриваються в галоп: ривок і півтори секунди вищої швидкості.' },
-  flashbang: { name: 'Світлошумова', icon: '💡', cd: 5.5, blurb: 'Спалах попереду: суперник за кілька метрів перед тобою на мить глухне.' },
+  flashbang: { name: 'Світлошумова', icon: '🔆', cd: 5.5, blurb: 'Спалах попереду: суперник за кілька метрів перед тобою на мить глухне.' },
   shadowstep: { name: 'Крок у тінь', icon: '🌑', cd: 6, blurb: 'Розчиняється в тіні й з\'являється по той бік суперника.' },
   icewall: { name: 'Крижана стіна', icon: '🧊', cd: 5, blurb: 'Ставить перед собою стіну з льоду.' },
   shoot: { name: 'Постріл', icon: '🎯', cd: 2.4, blurb: 'Снаряд уперед. Влучання в голову — очко!' },
@@ -270,7 +270,7 @@ export function abilityLabel(def: CarDef): string {
   const a = abilityOf(def);
   const tl = [def.boost ? BOOST_LABEL : '', traitLabel(def)].filter(Boolean).join(' · ');
   if (!a) return tl || '— без здібності';
-  return `${ABILITY_INFO[a.kind].icon} ${abilityName(a)}${tl ? ` · ${tl}` : ''}`;
+  return `${abilityIcon(a)} ${abilityName(a)}${tl ? ` · ${tl}` : ''}`;
 }
 
 /** One-line description of the action (garage card). */
@@ -362,3 +362,85 @@ export function abilityTypes(def: CarDef): AbilityType[] {
   if (def.traits?.length || def.cargo || def.flail) out.push(ABILITY_TYPES.passive);
   return out;
 }
+
+/*
+ * What an action does, at a glance: the icon on the touch action button and the short phrase
+ * that pops up over the car in the round when it fires (and over the rival when it is hit).
+ */
+
+/** Icon per projectile: the shot itself, since "a shot" alone says nothing about what it does. */
+const PROJ_ICON: Record<ProjectileKind, string> = {
+  cannon: '⚫', snowball: '❄️', ball: '⚽', laser: '🔴', firework: '🎆', toast: '🍞', harpoon: '🔱', bubble: '🫧', pumpkin: '🎃',
+  bone: '🦴', missile: '🚀', water: '💦', ice: '🥶', fire: '🐲', urn: '🏺', zap: '⚡', cork: '🍾', burger: '🍔', web: '🕸️',
+  golf: '⛳', bullet: '🔫', bigsnow: '☃️', bat: '🦇', penguin: '🐧', mega: '🎳', torpedo: '🌊', volley: '🎇', tea: '🫖', plasma: '🟣',
+  seeker: '🎯', fist: '👊', railgun: '☄️', atom: '⚛️', hook: '🪝', quill: '🦔', ink: '🦑',
+  popshell: '🔸', grapeshot: '🍇', slush: '🧊', twinsnow: '⛄', twinball: '⚽', tracer: '🔫', dragonshell: '🐉', chainshot: '⛓️', bigrocket: '🚀', tankshell: '💥',
+  tentacle: '🐙', eyelaser: '👀', fireball: '🔥', ghostfire: '👻', star: '⭐',
+};
+
+/** Icon per dropped / dumped item. */
+const ITEM_ICON: Partial<Record<ItemKind, string>> = {
+  peel: '🍌', spikes: '📌', oil: '🛢️', barrel: '☢️', gift: '🎁', egg: '🥚', tar: '♨️', mine: '⚠️', bomb: '💣', concrete: '🧱',
+  icecream: '🍦', flame: '🔥',
+};
+
+/** The icon that best tells what this action does (falls back to the kind's icon). */
+export function abilityIcon(a: AbilityDef): string {
+  if (a.kind === 'shoot' && a.projectile) return PROJ_ICON[a.projectile];
+  if ((a.kind === 'drop' || a.kind === 'dump') && a.item && ITEM_ICON[a.item]) return ITEM_ICON[a.item]!;
+  return ABILITY_INFO[a.kind].icon;
+}
+
+/** Short phrase per action kind: what it does, not what it is called. */
+const KIND_HINT: Record<AbilityKind, string> = {
+  jump: 'високий стрибок', stomp: 'стрибок і ударна хвиля', bounce: 'гумовий корпус', rear: 'дибки: удар згори',
+  surprise: 'сюрприз', ollie: 'швидкий стрибок', pounce: 'стрибок на суперника', hydraulics: 'три підскоки',
+  backflip: 'сальто назад', moonjump: 'місячна гравітація',
+  nitro: 'реактивний ривок', drs: 'більша швидкість', dash: 'таран уперед', sting: 'ривок: б\'є струмом',
+  gore: 'ривок: підкидає рогами', flip: 'ривок: перевертає', bump: 'ривок: відкидає', bite: 'хапає й кидає назад',
+  frenzy: 'три ривки поспіль', slide: 'ковзає без тертя', punch: 'удар уперед', kick: 'підбиває вгору',
+  scoop: 'кидає собі за спину', tailwhip: 'удар хвостом назад', rocketfist: 'ракетний кулак',
+  slam: 'удар об землю', puff: 'хвиля і невразливість', roar: 'рик відштовхує', discharge: 'розряд навколо',
+  howl: 'плутає ліво й право', stasis: 'суперник завмирає', beam: 'піднімає суперника', storm: 'блискавка на суперника',
+  fly: 'політ', glide: 'плавно планує', shield: 'голову не вибити', shell: 'непорушний панцир',
+  reflect: 'відбиває снаряди', heavy: 'вчетверо важче', phase: 'проходить крізь усе', invis: 'стає невидимим',
+  blink: 'телепорт уперед', swap: 'обмін місцями', recall: 'назад у часі', icewall: 'крижана стіна',
+  shoot: 'постріл', drop: 'пастка', dump: 'вивантажує', charge: 'галоп: швидкість', flashbang: 'оглушує спалахом',
+  shadowstep: 'за спину суперника',
+};
+
+const SHOT_HINT: Record<ShotEffect, string> = {
+  none: '', boom: 'вибуховий снаряд', push: 'збиває з місця', lift: 'піднімає суперника', freeze: 'заморожує', pull: 'притягує до себе',
+  stun: 'оглушує', knock: 'відкидає далеко', slip: 'закручує дзиґою', slow: 'липне й гальмує', tether: 'чіпляє тросом',
+};
+
+const DROP_HINT: Partial<Record<ItemFx, string>> = {
+  explode: 'міна на дорозі', fuse: 'бомба з ґнотом', slip: 'слизька пастка', freeze: 'заморожує', spring: 'пастка-пружина',
+  oil: 'масляна пляма', tar: 'липкий асфальт', flat: 'пробиває шини', set: 'бетонний горб', burn: 'вогонь на дорозі',
+};
+
+/** "заморожує", "телепорт уперед", "постріл: голки": what the action does, in two or three words. */
+export function abilityHint(a: AbilityDef): string {
+  if (a.kind === 'shoot' && a.projectile) {
+    const p = PROJECTILES[a.projectile];
+    if (p.flight === 'homing') return 'самонавідна ракета';
+    if (p.flight === 'boomerang') return 'кістка-бумеранг';
+    if (p.flight === 'pierce') return 'прошиває наскрізь';
+    const fx = SHOT_HINT[p.effect ?? 'none'];
+    if (fx) return fx;
+    return `постріл: ${p.name}`;
+  }
+  if (a.kind === 'drop' && a.item) {
+    const f = DROP_FX[a.item];
+    return (f && DROP_HINT[f]) || `пастка: ${ITEMS[a.item].name}`;
+  }
+  if (a.kind === 'dump' && a.item) return a.item === 'concrete' ? 'бетонний горб' : `вивантажує: ${ITEMS[a.item].name}`;
+  return KIND_HINT[a.kind];
+}
+
+/** Label over a car hit by an effect: what is happening to it right now. */
+export const EFFECT_HINT: Partial<Record<string, string>> = {
+  freeze: 'заморожено!', stun: 'оглушено!', lift: 'в повітрі!', pull: 'тягне!', web: 'у павутині!', confuse: 'ліво ↔ право!',
+  stasis: 'стазис!', slow: 'липне!', flat: 'шини пробито!', spring: 'пружина!', burn: 'обпікся!', tether: 'на тросі!',
+  slip: 'закрутило!', medkit: 'аптечка врятувала!', reflect: 'відбито!',
+};

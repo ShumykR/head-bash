@@ -1,4 +1,4 @@
-import { Application, Container, Sprite, TilingSprite, Graphics, Texture } from 'pixi.js';
+import { Application, Container, Sprite, TilingSprite, Graphics, Text, Texture } from 'pixi.js';
 import { Vec2 } from 'planck';
 import { ART_PPM, CAR_PPM } from '../physics/constants';
 import { randomPlayers, type Game, type GameEvent } from '../game/game';
@@ -15,7 +15,7 @@ import { PROP_PAL, crateGrid, hazardStripGrid, padGrid, plateGrid, sawGrid, spik
 import { SUDDEN_INFO } from '../maps/sudden';
 import { BIGROCKET_LEN, DECOR_PAL, ballGrid, decorGrid, flailGrid, itemGrid, placedDecor, shotGrid } from '../maps/decor';
 import { isPropDecor } from '../maps/arena';
-import { ITEMS, PROJECTILES } from '../game/abilities';
+import { EFFECT_HINT, ITEMS, PROJECTILES, abilityHint, abilityIcon } from '../game/abilities';
 import { Cam, fitCamera, lerpCam } from './camera';
 import { Particles } from './particles';
 import { pixelText } from './pixeltext';
@@ -407,10 +407,14 @@ class CarView {
       : c.reflectT > 0 ? (Math.sin(time * 16) > 0 ? 0xd8f4ff : 0xffffff)
       : c.slowT > 0 ? 0x8a7aa0
       : c.confuseT > 0 ? (Math.sin(time * 10) > 0 ? 0xe0b0ff : 0xffffff)
+      : c.bounceT > 0 ? (Math.sin(time * 12) > 0 ? 0xa8ffa0 : 0xe0ffd8)
+      : c.lowGravT > 0 ? 0xdce4ff
       : 0xffffff;
     this.body.tint = tint;
     const puff = c.puffT > 0 ? 1 + 0.25 * Math.sin(Math.min(1, (0.9 - c.puffT) / 0.25) * Math.PI * 0.5) : 1;
-    this.body.scale.set(c.facing * puff, puff);
+    // rubber body: it wobbles like jelly while it bounces
+    const jig = c.bounceT > 0 ? 0.07 * Math.sin(time * 22) : 0;
+    this.body.scale.set(c.facing * puff * (1 + jig), puff * (1 - jig));
     const alive = c.alive;
     this.head.visible = alive;
     this.torso.visible = alive;
@@ -554,6 +558,14 @@ class CarView {
 
 /** Correction smoothing: the offset fades with this time constant (s); jumps longer than this (m) are shown as they are. */
 const CORRECTION_TAU = 0.05;
+/** How long a phrase over a car stays up (s). */
+const LABEL_DUR = 1.5;
+/** How long a melee swing is drawn (s). */
+const SWIPE_DUR = 0.3;
+/** Font size the action button's emoji is drawn at (then scaled to the button). */
+const ACTION_ICON_PX = 64;
+/** Colour of each lunge: the jolt of a sting, a horn toss, a flip, a rubber bump, a bite, a rocket fist. */
+const STRIKE_COL: Record<string, number> = { sting: 0xfff060, gore: 0xff9a40, flip: 0x8cff5a, bump: 0xff7ad0, bite: 0xff4a4a, fist: 0xffffff };
 const CORRECTION_MAX = 2.5;
 const wrapAngle = (a: number) => a - Math.round(a / (2 * Math.PI)) * 2 * Math.PI;
 
@@ -578,6 +590,15 @@ export class GameView {
   private ringGfx = new Graphics();
   private rings: { x: number; y: number; t: number; r?: number; color?: number }[] = [];
   private bolts: { x: number; y: number; t: number }[] = [];
+  /** Phrases over the cars: what an action just did ("заморожує", "телепорт уперед") or what is happening to the car hit by it. */
+  private labels: { player: number; sprite: Sprite; t: number; x: number; y: number }[] = [];
+  private labelLayer = new Container();
+  /** Swings of melee actions (claw, boot, bucket, tail): an arc where the blow lands, in front or behind. */
+  private swipes: { player: number; side: 1 | -1; t: number; kind: 'swing' | 'up' | 'over' }[] = [];
+  /** Dashed trails of a teleport, swap or time loop: from where the car was to where it is now. */
+  private trails: { ax: number; ay: number; bx: number; by: number; t: number; color: number; both?: boolean }[] = [];
+  /** Emoji on the touch action button, per icon. */
+  private actionIcons = new Map<string, Text>();
   private beamSprites: Sprite[] = [];
   private fxGfx = new Graphics();
   private shotSprites = new Map<number, Sprite>();
@@ -629,7 +650,7 @@ export class GameView {
     this.hudTimer.anchor.set(0.5, 0);
     this.hudCenter.anchor.set(0.5);
     this.hudSub.anchor.set(0.5);
-    this.hud.addChild(this.hudTimer, this.hudCenter, this.hudSub);
+    this.hud.addChild(this.labelLayer, this.hudTimer, this.hudCenter, this.hudSub);
   }
 
   get pixelScale(): number {
@@ -703,6 +724,16 @@ export class GameView {
       case 'ability': {
         const col = toHex(hex(PLAYER_COLORS[e.player]));
         const car = g.cars[e.player];
+        const ab = e.ab ?? car.ability;
+        if (ab) {
+          const hint = abilityHint(ab);
+          this.showLabel(e.player, e.surprise ? `сюрприз: ${hint}` : hint, PLAYER_COLORS[e.player]);
+        }
+        if (e.kind === 'punch' || e.kind === 'tailwhip') this.swipes.push({ player: e.player, side: e.kind === 'tailwhip' ? -1 : 1, t: 0, kind: 'swing' });
+        else if (e.kind === 'kick') this.swipes.push({ player: e.player, side: 1, t: 0, kind: 'up' });
+        else if (e.kind === 'scoop') this.swipes.push({ player: e.player, side: 1, t: 0, kind: 'over' });
+        if (e.from && e.kind === 'swap') this.trails.push({ ax: e.from.x, ay: e.from.y, bx: e.x, by: e.y, t: 0, color: 0xc07aff, both: true });
+        else if (e.from) this.trails.push({ ax: e.from.x, ay: e.from.y, bx: e.x, by: e.y, t: 0, color: e.kind === 'recall' ? 0x5ef0ff : e.kind === 'shadowstep' ? 0x7a3ae0 : 0xc07aff });
         if (e.kind === 'jump' || e.kind === 'stomp' || e.kind === 'ollie' || e.kind === 'backflip' || e.kind === 'moonjump' || e.kind === 'bounce' || e.kind === 'rear' || e.kind === 'pounce' || e.kind === 'hydraulics') this.particles.burst(e.x, e.y + 0.6, 16, { speed: 5, colors: [0xffffff, col], life: 0.4, size: 0.14, dir: Math.PI / 2, spread: 1.6, g: 4 });
         else if (e.kind === 'nitro' || e.kind === 'dash' || e.kind === 'drs' || e.kind === 'slide' || e.kind === 'frenzy' || e.kind === 'sting' || e.kind === 'gore' || e.kind === 'flip' || e.kind === 'bump' || e.kind === 'bite') {
           const f = car.forward();
@@ -773,6 +804,9 @@ export class GameView {
         break;
       }
       case 'effect': {
+        // a swap borrows the stasis sparkle for the rival it moved: that is no stasis
+        const hint = e.effect === 'stasis' && g.cars[e.player].stasisT <= 0 ? 'обмін місцями!' : EFFECT_HINT[e.effect];
+        if (hint) this.showLabel(e.player, hint, e.effect === 'medkit' ? '#ff8080' : '#ffffff');
         const cols: Record<string, number[]> = {
           freeze: [0xbfefff, 0xffffff, 0x5ad0f0], stun: [0xfff060, 0xffffff], lift: [0x8fe8ff, 0xffffff], pull: [0xc8a060, 0xffffff], push: [0x5ab0ff, 0xffffff], web: [0xffffff, 0xd0d0d8],
           confuse: [0xc07aff, 0xffffff], stasis: [0x5ab0ff, 0xa8d8ff], slow: [0x241830, 0x6a4a8a], flat: [0x303038, 0xd0d0d8], spring: [0xffd23f, 0xff3a5a, 0xffffff],
@@ -1000,6 +1034,7 @@ export class GameView {
         const a = 0.35 + 0.25 * Math.sin(this.time * 18);
         fx.circle(hp.x, hp.y, c.def.head.r + 0.35).fill({ color: 0x7fe0ff, alpha: a * 0.5 }).stroke({ color: 0xc8f4ff, width: 0.08, alpha: a + 0.3 });
       }
+      this.statusFx(fx, c);
       if (c.flyT > 0 && Math.random() < 0.6) {
         const p = c.position;
         this.particles.spawn(p.x + (Math.random() - 0.5) * 2, p.y + 0.8, { vy: 2, life: 0.4, size: 0.12, color: 0xffffff });
@@ -1041,7 +1076,7 @@ export class GameView {
       if (c.strikeT > 0 && Math.random() < 0.7) {
         const p = c.position;
         const f = c.forward();
-        this.particles.spawn(p.x + f.x * 1.6, p.y + f.y * 1.6 - 0.2, { life: 0.15, size: 0.14, color: c.strikeFx === 'sting' ? 0xfff060 : 0xffffff });
+        this.particles.spawn(p.x + f.x * 1.6, p.y + f.y * 1.6 - 0.2, { life: 0.15, size: 0.14, color: STRIKE_COL[c.strikeFx ?? ''] ?? 0xffffff });
       }
       if (c.slamming) {
         const p = c.position;
@@ -1069,6 +1104,7 @@ export class GameView {
       const a = g.cars[t.a].position, b = g.cars[t.b].position;
       fxRope(fx, a.x, a.y - 0.3, b.x, b.y - 0.3);
     }
+    this.renderSwipes(fx, simDt);
     for (const st of g.strikes) {
       const a = 0.3 + 0.4 * Math.abs(Math.sin(this.time * 14));
       fx.circle(st.x, st.y + 0.6, 1.8).stroke({ color: 0xfff060, width: 0.1, alpha: a });
@@ -1185,6 +1221,10 @@ export class GameView {
 
   private buildRound() {
     const g = this.game!;
+    for (const l of this.labels) l.sprite.destroy();
+    this.labels = [];
+    this.swipes = [];
+    this.trails = [];
     if (this.currentMap !== g.map) this.buildMap(g.map);
     // dynamic props tied to this round's physics bodies
     this.dynLayer.removeChildren();
@@ -1547,6 +1587,7 @@ export class GameView {
     if (this.flashA > 0) this.flash.rect(0, 0, W, H).fill({ color: 0xffffff, alpha: this.flashA });
 
     this.renderHud(realDt);
+    this.renderLabels(realDt);
     this.renderTouch();
   }
 
@@ -1668,6 +1709,177 @@ export class GameView {
     }
   }
 
+  private actionIcon(icon: string): Text {
+    let t = this.actionIcons.get(icon);
+    if (!t) {
+      t = new Text({ text: icon, style: { fontSize: ACTION_ICON_PX, fontFamily: '"Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif', fill: 0xffffff } });
+      t.anchor.set(0.5);
+      this.actionIcons.set(icon, t);
+    }
+    return t;
+  }
+
+  /** A short phrase pops up over the car's head, follows it, drifts up and fades. One at a time per car. */
+  private showLabel(player: number, text: string, color: string) {
+    const c = this.game?.cars[player];
+    if (!c) return;
+    for (const l of this.labels) if (l.player === player) l.sprite.destroy();
+    this.labels = this.labels.filter((l) => l.player !== player);
+    const sp = new Sprite(pixelText(text, { size: 8, color }));
+    sp.anchor.set(0.5, 1);
+    this.labelLayer.addChild(sp);
+    const hp = c.headWorld();
+    this.labels.push({ player, sprite: sp, t: 0, x: hp.x, y: hp.y });
+  }
+
+  private renderLabels(dt: number) {
+    const g = this.game;
+    const ps = this.pixelScale;
+    const W = this.app.screen.width;
+    this.labels = this.labels.filter((l) => {
+      l.t += dt;
+      if (!g || l.t >= LABEL_DUR) {
+        l.sprite.destroy();
+        return false;
+      }
+      const c = g.cars[l.player];
+      // an invisible car does not give itself away: the phrase stays where it vanished
+      if (c && c.alive && c.invisT <= 0) {
+        const hp = c.headWorld();
+        l.x = hp.x;
+        l.y = hp.y;
+      }
+      const p = this.world.toGlobal({ x: l.x, y: l.y - 2.3 });
+      const pop = Math.min(1, l.t / 0.14);
+      const sc = Math.max(1, ps - 1) * (0.5 + 0.5 * pop + 0.2 * Math.sin(pop * Math.PI));
+      l.sprite.scale.set(sc);
+      const hw = (l.sprite.texture.width * sc) / 2 + 4;
+      l.sprite.position.set(Math.round(Math.max(hw, Math.min(W - hw, p.x))), Math.round(Math.max(l.sprite.texture.height * sc, p.y - l.t * 6 * ps)));
+      l.sprite.alpha = l.t > LABEL_DUR - 0.35 ? (LABEL_DUR - l.t) / 0.35 : 1;
+      return true;
+    });
+  }
+
+  /** Looks that last as long as an action does, where the car alone would not show it. */
+  private statusFx(fx: Graphics, c: Car) {
+    const p = c.position;
+    const t = this.time;
+    if (c.nitroT > 0) {
+      // a jet of fire out of the back while the burst lasts
+      const f = c.forward();
+      for (let i = 0; i < 3; i++) this.particles.spawn(p.x - f.x * 1.7, p.y - f.y * 1.7, { vx: -f.x * (9 + Math.random() * 4), vy: -f.y * 9 + (Math.random() - 0.5) * 2, life: 0.3, size: 0.26, color: i ? 0xff7020 : 0xffe060, drag: 3 });
+    }
+    if (c.slideT > 0 && Math.random() < 0.8) {
+      // frictionless: icy sparkle streaks off the bottom
+      const v = c.chassis.getLinearVelocity();
+      this.particles.spawn(p.x + (Math.random() - 0.5) * 2, p.y + 0.6, { vx: -v.x * 0.3, vy: -0.5, life: 0.4, size: 0.12, color: Math.random() < 0.5 ? 0xffffff : 0x9ae8ff, drag: 2 });
+      fx.moveTo(p.x - 1.6, p.y + 0.75).lineTo(p.x + 1.6, p.y + 0.75).stroke({ color: 0xbfefff, width: 0.08, alpha: 0.5 + 0.3 * Math.sin(t * 20) });
+    }
+    if (c.lowGravT > 0 && Math.random() < 0.35) {
+      // low gravity: motes drift up slowly round the car
+      this.particles.spawn(p.x + (Math.random() - 0.5) * 3, p.y + 0.5, { vy: -0.8, life: 1, size: 0.1, color: Math.random() < 0.5 ? 0xffffff : 0xdce4ff, g: -0.5 });
+    }
+    if (c.bounceT > 0 && Math.random() < 0.15) {
+      this.particles.spawn(p.x + (Math.random() - 0.5) * 2.4, p.y + (Math.random() - 0.5) * 1.2, { life: 0.35, size: 0.14, color: 0x8cff5a });
+    }
+    if (c.heavyT > 0) {
+      // weight: arrows on both sides pressing it down
+      const k = (t * 2.5) % 1;
+      for (const sx of [-1, 1]) {
+        const x = p.x + sx * 2, y = p.y - 1.4 + k * 1.2;
+        const al = 0.9 * Math.min(1, (1 - k) * 2);
+        fx.poly([x - 0.12, y - 0.6, x + 0.12, y - 0.6, x + 0.12, y, x + 0.4, y, x, y + 0.5, x - 0.4, y, x - 0.12, y])
+          .fill({ color: 0x4a4a5a, alpha: al }).stroke({ color: 0xffffff, width: 0.06, alpha: al });
+      }
+    }
+    if (c.shellT > 0) {
+      // the shell: a dome over the car
+      const pts: number[] = [];
+      for (let i = 0; i <= 16; i++) {
+        const a = Math.PI + (i / 16) * Math.PI;
+        pts.push(p.x + Math.cos(a) * 2, p.y + 0.6 + Math.sin(a) * 2.1);
+      }
+      fx.poly(pts).fill({ color: 0x6a8a3a, alpha: 0.22 }).stroke({ color: 0xc8e090, width: 0.1, alpha: 0.7 });
+    }
+    if (c.liftT > 0) {
+      // the saucer's tractor beam: a cone of light from it down onto the car it lifts
+      const ufo = this.game!.cars[1 - c.player];
+      if (ufo?.alive && ufo.ability?.kind === 'beam') {
+        const u = ufo.position;
+        if (Math.hypot(u.x - p.x, u.y - p.y) < 12) {
+          const a = 0.18 + 0.08 * Math.sin(t * 14);
+          fx.poly([u.x - 0.4, u.y, u.x + 0.4, u.y, p.x + 1.8, p.y + 0.8, p.x - 1.8, p.y + 0.8]).fill({ color: 0x8cff5a, alpha: a });
+        }
+      }
+    }
+    if (c.strikeT > 0 && c.strikeFx) {
+      // the lunge: chevrons ahead of the nose, in the strike's colour
+      const f = c.forward();
+      const dir = Math.sign(f.x) || c.facing;
+      const col = STRIKE_COL[c.strikeFx] ?? 0xffffff;
+      for (let i = 0; i < 2; i++) {
+        const x = p.x + dir * (2 + i * 0.5), y = p.y - 0.2;
+        fx.poly([x - dir * 0.3, y - 0.5, x + dir * 0.1, y, x - dir * 0.3, y + 0.5], false).stroke({ color: col, width: 0.14, alpha: 0.9 - i * 0.3 });
+      }
+    }
+  }
+
+  /** Melee swings and teleport trails. */
+  private renderSwipes(fx: Graphics, dt: number) {
+    const g = this.game!;
+    this.swipes = this.swipes.filter((s) => (s.t += dt) < SWIPE_DUR);
+    for (const s of this.swipes) {
+      const c = g.cars[s.player];
+      if (!c?.alive) continue;
+      const k = s.t / SWIPE_DUR;
+      const dir = (Math.sign(c.forward().x) || c.facing) * s.side;
+      const p = c.position;
+      const arc = (cx: number, cy: number, r: number, a0: number, a1: number) => {
+        const pts: number[] = [];
+        for (let i = 0; i <= 10; i++) {
+          const a = a0 + ((a1 - a0) * i) / 10;
+          pts.push(cx + dir * Math.cos(a) * r, cy + Math.sin(a) * r);
+        }
+        return pts;
+      };
+      const head = (pts: number[]) => {
+        const n = pts.length;
+        const x = pts[n - 2], y = pts[n - 1], dx = x - pts[n - 4], dy = y - pts[n - 3], l = Math.hypot(dx, dy) || 1;
+        const ux = dx / l, uy = dy / l;
+        fx.poly([x + ux * 0.45, y + uy * 0.45, x - uy * 0.3, y + ux * 0.3, x + uy * 0.3, y - ux * 0.3]).fill({ color: 0xffffff, alpha: 1 - k });
+      };
+      if (s.kind === 'over') {
+        // over the roof, front to back: where the bucket throws the rival
+        const pts = arc(p.x, p.y - 0.2, 2.3, 0, -Math.PI * Math.min(1, k * 1.6));
+        fx.poly(pts, false).stroke({ color: 0xffffff, width: 0.16, alpha: 1 - k });
+        head(pts);
+      } else {
+        const cx = p.x + dir * 1.4, cy = p.y - 0.2;
+        const [a0, a1] = s.kind === 'up' ? [0.7, -1.4] : [-0.9, 0.7];
+        for (let i = 0; i < 3; i++) {
+          const pts = arc(cx, cy, (0.9 + i * 0.5) * (0.7 + 0.5 * k), a0, a0 + (a1 - a0) * Math.min(1, k * 2));
+          fx.poly(pts, false).stroke({ color: i === 1 ? 0xfff3a0 : 0xffffff, width: 0.14, alpha: (1 - k) * (1 - i * 0.25) });
+          if (s.kind === 'up' && i === 2) head(pts);
+        }
+      }
+    }
+    this.trails = this.trails.filter((tr) => (tr.t += dt) < 0.6);
+    for (const tr of this.trails) {
+      const a = 1 - tr.t / 0.6;
+      const dx = tr.bx - tr.ax, dy = tr.by - tr.ay, l = Math.hypot(dx, dy);
+      if (l < 0.5) continue;
+      const ux = dx / l, uy = dy / l;
+      for (let d = 0; d < l - 0.5; d += 0.7) {
+        const e = Math.min(l, d + 0.4);
+        fx.moveTo(tr.ax + ux * d, tr.ay + uy * d).lineTo(tr.ax + ux * e, tr.ay + uy * e).stroke({ color: tr.color, width: 0.14, alpha: a });
+      }
+      const tip = (x: number, y: number, vx: number, vy: number) =>
+        fx.poly([x + vx * 0.5, y + vy * 0.5, x - vy * 0.35, y + vx * 0.35, x + vy * 0.35, y - vx * 0.35]).fill({ color: tr.color, alpha: a });
+      tip(tr.bx - ux * 0.5, tr.by - uy * 0.5, ux, uy);
+      if (tr.both) tip(tr.ax + ux * 0.5, tr.ay + uy * 0.5, -ux, -uy);
+    }
+  }
+
   private renderTouch() {
     const t = this.touchLayer;
     t.clear();
@@ -1689,13 +1901,12 @@ export class GameView {
         const k = car ? car.abilityCharge : 1;
         const inner = z.h - pad * 2 - 6;
         t.roundRect(z.x + pad + 3, z.y + pad + 3 + inner * (1 - k), z.w - pad * 2 - 6, inner * k, 10).fill({ color: col, alpha: k >= 1 ? 0.45 : 0.18 });
-        // star
-        const pts: number[] = [];
-        for (let i = 0; i < 10; i++) {
-          const a = -Math.PI / 2 + (i * Math.PI) / 5, rr = i % 2 ? s * 0.45 : s;
-          pts.push(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr);
-        }
-        t.poly(pts).fill({ color: 0xffffff, alpha: pressed || k >= 1 ? 0.95 : 0.45 });
+        // the action's own icon: what it does, not a generic star
+        const icon = this.actionIcon(car?.ability ? abilityIcon(car.ability) : '★');
+        icon.position.set(cx, cy);
+        icon.scale.set((s * 2.1) / ACTION_ICON_PX);
+        icon.alpha = pressed || k >= 1 ? 1 : 0.45;
+        this.touchLabels.addChild(icon);
         continue;
       }
       const d = z.btn === 'left' ? -1 : 1;

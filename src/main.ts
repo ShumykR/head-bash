@@ -342,7 +342,7 @@ async function boot() {
       case 'impact': audio.impact(e.strength, e.carCar); break;
       case 'death': audio.explosion(); break;
       case 'pad': audio.pad(); break;
-      case 'ability': audio.ability(e.kind, game?.cars[e.player].ability?.projectile); break;
+      case 'ability': audio.ability(e.kind, e.ab?.projectile ?? game?.cars[e.player].ability?.projectile); break;
       case 'blast': audio.blast(e.kind, Math.max(0.4, Math.min(3.2, (e.r / 3) * Math.sqrt((e.power ?? 1) / 0.8)))); break;
       case 'shieldBlock': audio.shieldBlock(); break;
       case 'effect': audio.effect(e.effect); break;

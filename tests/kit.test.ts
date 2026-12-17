@@ -4,7 +4,7 @@ import { Game } from '../src/game/game';
 import { CARS, CAR_BY_ID } from '../src/cars/defs';
 import { KIT, abilityKey, traitKey } from '../src/cars/kit';
 import { MAP_BY_ID } from '../src/maps/defs';
-import { ABILITY_INFO, ITEMS, PROJECTILES, TRAIT_INFO, abilityBlurb, abilityLabel } from '../src/game/abilities';
+import { ABILITY_INFO, ITEMS, PROJECTILES, TRAIT_INFO, abilityBlurb, abilityHint, abilityIcon, abilityLabel } from '../src/game/abilities';
 import type { AbilityDef, CarDef } from '../src/cars/types';
 
 const game = (a: CarDef, b: CarDef, map = 'meadow') => {
@@ -184,5 +184,17 @@ describe('new mechanics', () => {
     expect(amph.drowned).toBe(false);
     expect(amph.car.position.y).toBeLessThan(18.5);
     expect(sea(CAR_BY_ID.sparrow).drowned).toBe(true);
+  });
+});
+
+describe('abilities explain themselves in play', () => {
+  it('every action has an icon for its button and a short phrase for the round', () => {
+    for (const c of CARS) {
+      if (!c.ability) continue;
+      const icon = abilityIcon(c.ability), hint = abilityHint(c.ability);
+      expect(icon.length, c.id).toBeGreaterThan(0);
+      expect(hint.length, c.id).toBeGreaterThan(3);
+      expect(hint.length, `${c.id}: ${hint}`).toBeLessThanOrEqual(26);
+    }
   });
 });

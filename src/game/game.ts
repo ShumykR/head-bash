@@ -21,7 +21,7 @@ export type GameEvent =
   | { type: 'countdown'; n: number }
   | { type: 'go' }
   | { type: 'impact'; x: number; y: number; strength: number; carCar: boolean }
-  | { type: 'ability'; player: number; kind: AbilityKind; x: number; y: number; from?: { x: number; y: number } }
+  | { type: 'ability'; player: number; kind: AbilityKind; x: number; y: number; from?: { x: number; y: number }; ab?: AbilityDef; surprise?: boolean }
   | { type: 'blast'; x: number; y: number; r: number; kind: 'slam' | 'firework' | 'bomb' | 'roar' | 'zap' | 'punch'; power?: number; proj?: ProjectileKind }
   | { type: 'effect'; player: number; effect: EffectKind; x: number; y: number }
   | { type: 'bolt'; x: number; y: number }
@@ -719,7 +719,7 @@ export class Game {
   }
 
   /** The action itself (also used by the gift box's random surprise). */
-  private perform(p: number, ab: AbilityDef) {
+  private perform(p: number, ab: AbilityDef, surprise = false) {
     const car = this.cars[p];
     const foe = this.cars[1 - p];
     const kind = ab.kind;
@@ -749,7 +749,7 @@ export class Game {
       case 'surprise': {
         const opts: AbilityDef[] = [{ kind: 'jump' }, { kind: 'shield' }, { kind: 'blink' }, { kind: 'roar' }, { kind: 'shoot', projectile: 'firework' }];
         const pick = opts[Math.floor(this.rand() * opts.length)];
-        this.perform(p, pick);
+        this.perform(p, pick, true);
         return;
       }
       case 'ollie': car.kick(0, -6.5); break;
@@ -984,7 +984,7 @@ export class Game {
     }
     const pos = car.position;
     const moved = kind === 'blink' || kind === 'swap' || kind === 'recall' || kind === 'shadowstep';
-    this.emit({ type: 'ability', player: p, kind, x: pos.x, y: pos.y, from: moved ? from : undefined });
+    this.emit({ type: 'ability', player: p, kind, x: pos.x, y: pos.y, from: moved ? from : undefined, ab, surprise: surprise || undefined });
   }
 
   /** Is the other car within `range` of this car's front (side 1) or back (side -1)? */
