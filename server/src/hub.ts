@@ -48,7 +48,9 @@ export class Hub extends DurableObject<Env> {
         const code = url.searchParams.get('code') ?? '';
         if (path === '/internal/open') return json({ open: await this.core.isOpen(code) });
         if (path === '/internal/report' && req.method === 'POST') {
-          await this.core.report(code, (await req.json()) as RoomReport);
+          const report = (await req.json()) as RoomReport;
+          await this.core.report(code, report);
+          if (report.type === 'room_closed') await this.scheduleSweep(); // it may still have to expire
           return json({ ok: true });
         }
         return apiError(404, 'not_found', 'Not found');

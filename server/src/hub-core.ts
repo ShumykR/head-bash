@@ -165,6 +165,11 @@ export class HubCore {
         return this.emit('match.finished', rec, { winner, scores: r.scores, reason: r.reason, players: rec.players });
       }
       case 'room_closed':
+        // Nobody has played yet: the inviter may only have gone to the chat. The link opens a new room until the lobby expires.
+        if (rec.status === 'waiting' && !rec.lastResult && this.d.now() < rec.expiresAt) {
+          rec.players = [];
+          return this.save(rec);
+        }
         return this.close(rec, 'empty');
     }
   }

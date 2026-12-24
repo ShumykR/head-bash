@@ -92,11 +92,25 @@ describe('hub: events from the room', () => {
     expect((await hub.getLobby(a.code)).status).toBe('closed');
     expect(await hub.isOpen(a.code)).toBe(false);
     expect((await hub.getLobby(b.code)).status).toBe('waiting'); // someone is in it
+    await hub.report(b.code, { type: 'match_finished', winner: 0, scores: [5, 0], reason: 'score' });
     await hub.report(b.code, { type: 'room_closed' });
     const ev = (await hub.events(null, null)).events;
     expect(ev.filter((e) => e.type === 'lobby.closed').map((e) => e.data.reason)).toEqual(['expired', 'empty']);
     await hub.report('QQQQQ', { type: 'match_started' });
     expect((await hub.events(null, null)).events).toHaveLength(ev.length);
+  });
+
+  it('keeps a lobby everyone left before the first match, until it expires', async () => {
+    const a = await hub.createLobby({ ttlSec: 3600 });
+    await hub.report(a.code, { type: 'player_joined', slot: 0, name: 'X' });
+    now += 180_000;
+    await hub.report(a.code, { type: 'room_closed' }); // X went to the chat to send the link
+    expect(await hub.isOpen(a.code)).toBe(true);
+    expect((await hub.getLobby(a.code)).players).toEqual([]);
+    expect(await hub.sweep()).toBe(now - 180_000 + 3600_000);
+    now += 3600_000;
+    await hub.sweep();
+    expect((await hub.getLobby(a.code)).closedReason).toBe('expired');
   });
 
   it('cancels before the match, not during it', async () => {

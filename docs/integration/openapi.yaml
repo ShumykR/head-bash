@@ -35,7 +35,8 @@ paths:
         While nobody has joined, the lobby closes after `ttlSec` (`lobby.closed`,
         reason `expired`). Once someone is in, it stays open while players are in it,
         through any number of rematches, and closes about 2 minutes after the last
-        player leaves (reason `empty`).
+        player leaves (reason `empty`). If they leave before the first match, it waits
+        until `ttlSec` runs out.
       parameters:
         - in: header
           name: Idempotency-Key
