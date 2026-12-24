@@ -12,7 +12,7 @@
 
 interface WebApp {
   initData: string;
-  initDataUnsafe: { start_param?: string; user?: { id: number; first_name?: string; last_name?: string; username?: string } };
+  initDataUnsafe: { start_param?: string; user?: { id: number; first_name?: string; last_name?: string; username?: string; allows_write_to_pm?: boolean } };
   version: string;
   /** Telegram client: 'android', 'ios', 'tdesktop', 'macos', 'weba', … */
   platform?: string;
@@ -29,6 +29,7 @@ interface WebApp {
   setBackgroundColor?(c: string): void;
   BackButton: { show(): void; hide(): void; onClick(cb: () => void): void };
   HapticFeedback?: { impactOccurred(style: 'light' | 'medium' | 'heavy' | 'rigid' | 'soft'): void; notificationOccurred(t: 'error' | 'success' | 'warning'): void };
+  requestWriteAccess?(cb?: (granted: boolean) => void): void;
   onEvent(e: string, cb: () => void): void;
   showConfirm?(text: string, cb: (ok: boolean) => void): void;
 }
@@ -37,6 +38,8 @@ declare global {
   interface Window { Telegram?: { WebApp: WebApp } }
 }
 
+/** localStorage: the player has been asked to let the bot write. */
+const ASKED = 'hba-asked-to-write';
 const SDK = 'https://telegram.org/js/telegram-web-app.js?59';
 
 export interface TelegramPlatform {
@@ -56,6 +59,8 @@ export interface TelegramPlatform {
   haptic(kind: 'light' | 'medium' | 'heavy' | 'success' | 'error'): void;
   /** Telegram's own confirm dialog (window.confirm is unreliable in its WebView). */
   confirm(text: string): Promise<boolean>;
+  /** Ask, once per device, to let the bot write to the player: then friends can invite them through it. */
+  askToWrite(): void;
   /** Telegram changed the visible area (turned, went full screen, safe areas moved). */
   onViewport(cb: () => void): void;
 }
@@ -144,6 +149,14 @@ export async function initTelegram(): Promise<TelegramPlatform | null> {
       if (wa.showConfirm && at('6.2')) wa.showConfirm(text, (ok) => resolve(!!ok));
       else resolve(window.confirm(text));
     }),
+    askToWrite: () => {
+      try {
+        if (!at('6.9') || u?.allows_write_to_pm || localStorage.getItem(ASKED)) return;
+        localStorage.setItem(ASKED, '1');
+        // Telegram itself tells the bot about the answer.
+        wa.requestWriteAccess?.();
+      } catch { /* no storage, or another Telegram dialog is open */ }
+    },
     onViewport: (cb) => {
       for (const e of VIEWPORT_EVENTS) {
         try { wa.onEvent(e, cb); } catch { /* older clients */ }

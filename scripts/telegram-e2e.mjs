@@ -31,7 +31,7 @@ await ctx.route('https://telegram.org/js/**', (route) => route.fulfill({ content
     unlockOrientation: () => { window.__tgCalls.push('unlockOrientation'); window.Telegram.WebApp.isOrientationLocked = false; },
     ready: rec('ready'), expand: rec('expand'), requestFullscreen: rec('requestFullscreen'),
     lockOrientation: () => { window.__tgCalls.push(innerWidth > innerHeight ? 'lockOrientation:landscape' : 'lockOrientation:PORTRAIT'); window.Telegram.WebApp.isOrientationLocked = true; },
-    disableVerticalSwipes: rec('disableVerticalSwipes'), setHeaderColor: rec('setHeaderColor'), setBackgroundColor: rec('setBackgroundColor'),
+    disableVerticalSwipes: rec('disableVerticalSwipes'), requestWriteAccess: rec('requestWriteAccess'), setHeaderColor: rec('setHeaderColor'), setBackgroundColor: rec('setBackgroundColor'),
     BackButton: { show: rec('back.show'), hide: rec('back.hide'), onClick: (cb) => { window.__tgBack = cb; } },
     HapticFeedback: { impactOccurred: rec('haptic'), notificationOccurred: rec('haptic') },
     onEvent: () => {}, showConfirm: (t, cb) => cb(true),
@@ -41,11 +41,20 @@ tgPage.on('pageerror', (e) => errors.push(`tg: ${e.message}`));
 tgPage.on('console', (m) => m.type() === 'error' && errors.push(`tg: ${m.text()}`));
 await tgPage.goto(`${WEB}/?server=${encodeURIComponent(SERVER)}#tgWebAppData=stub&tgWebAppVersion=8.0`);
 await until(() => tgPage.evaluate(() => (window.__tgCalls ?? []).includes('ready')), 20000, 'Mini App started');
+const askedInMenu = await tgPage.evaluate(() => window.__tgCalls.includes('requestWriteAccess'));
 const portraitCalls = await tgPage.evaluate(() => [...window.__tgCalls]);
 await tgPage.setViewportSize({ width: 915, height: 412 }); // the player turns the phone
 await until(() => tgPage.locator('.room-code b').textContent({ timeout: 500 }).then((t) => t === lobby.code), 20000, 'Mini App opened the lobby');
 const seat = await tgPage.locator('.seat.p1 .seat-name').textContent();
 const calls = await tgPage.evaluate(() => window.__tgCalls);
+// Permission for the bot to write: asked once, on entering a room by invitation.
+const count = () => tgPage.evaluate(() => window.__tgCalls.filter((c) => c === 'requestWriteAccess').length);
+const askedOnEntry = await count();
+await tgPage.reload();
+await until(() => tgPage.locator('.room-code b').textContent({ timeout: 500 }).then((t) => t === lobby.code), 20000, 'back in the lobby after a reload');
+const askedAgain = await count();
+const accessOk = !askedInMenu && askedOnEntry === 1 && askedAgain === 0;
+console.log('permission to write: asked', askedOnEntry, 'on entry,', askedAgain, 'after a reload');
 console.log('Mini App in lobby', lobby.code, 'as', JSON.stringify(seat), '; telegram calls:', [...new Set(calls)].join(', '));
 
 const web = await (await browser.newContext({ viewport: { width: 915, height: 412 } })).newPage();
@@ -68,7 +77,7 @@ await browser.close();
 stop();
 const orientationOk = portraitCalls.includes('unlockOrientation') && !calls.includes('lockOrientation:PORTRAIT') && calls.includes('lockOrientation:landscape');
 console.log('orientation: in portrait', portraitCalls.filter((c) => c.includes('rientation')).join(',') || '-', '→ after turning', calls.filter((c) => c.includes('rientation')).join(','));
-const ok = orientationOk && seat.startsWith('Олег') && calls.includes('requestFullscreen') && calls.includes('disableVerticalSwipes') && calls.includes('back.show')
+const ok = orientationOk && accessOk && seat.startsWith('Олег') && calls.includes('requestFullscreen') && calls.includes('disableVerticalSwipes') && calls.includes('back.show')
   && events.some((e) => e.type === 'match.finished' && e.data.reason === 'forfeit' && e.data.winner?.name === 'Ігор') && errors.length === 0;
 if (errors.length) console.log('errors:\n' + errors.join('\n'));
 console.log(ok ? 'OK: Telegram Mini App path works' : 'FAILED');

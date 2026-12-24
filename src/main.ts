@@ -446,6 +446,9 @@ async function boot() {
     bad: 'Сервер відхилив підключення',
   };
 
+  /** The room this page was opened for: an invite link or the bot's button. */
+  const roomParam = (tg?.roomCode ?? q.get('room') ?? '').toUpperCase();
+
   /**
    * Online play: create a room (no code) or join one, then the lobby; the session drives
    * the Game in lockstep, each side with its own controls.
@@ -497,6 +500,7 @@ async function boot() {
         const me = l.players[s.slot];
         if (!picked) {
           picked = true;
+          if (code && code === roomParam) tg?.askToWrite();
           if (!me?.car) s.pick((auto && q.get('car')) || settings.p1);
           if (auto && s.slot === l.host && (q.has('target') || q.has('time') || q.has('map'))) {
             s.config({
@@ -664,7 +668,6 @@ async function boot() {
     if (document.hidden && !frozen && !online) pause();
   });
 
-  const roomParam = (tg?.roomCode ?? q.get('room') ?? '').toUpperCase();
   if (q.has('online')) {
     // Test/dev autopilot: ?online=1&room=new|CODE&car=…&target=…&time=…&map=…
     startDemo();
